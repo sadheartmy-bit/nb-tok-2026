@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_screen.dart';
+import 'home_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  final supabaseUrl = Uri.https('kqyzwhfkxxojhzmpwone.supabase.co').toString();
+
   await Supabase.initialize(
-    url: 'https://supabase.co',
-    anonKey: 'placeholder-key',
+    url: supabaseUrl,
+    anonKey: 'sb_publishable_T2OirKQm5b92Ny92so_jsA_gOgSPYQL',
   );
 
   runApp(const NbTokApp());
@@ -47,7 +50,16 @@ class NbTokApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const AuthScreen(),
+      home: StreamBuilder<AuthState>(
+        stream: Supabase.instance.client.auth.onAuthStateChange,
+        builder: (context, snapshot) {
+          final session = Supabase.instance.client.auth.currentSession;
+          if (session != null) {
+            return const HomeScreen();
+          }
+          return const AuthScreen();
+        },
+      ),
     );
   }
 }
