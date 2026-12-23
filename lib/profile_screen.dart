@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_screen.dart';
 import 'studio_screen.dart';
 import 'social_screen.dart';
+import 'settings_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -251,71 +252,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _openSettingsSheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Settings & Privacy',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                const Divider(),
-                const Text('Blocked Users',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                const SizedBox(height: 8),
-                if (_blockedEmails.isEmpty)
-                  const Text('No blocked users.', style: TextStyle(color: Colors.grey))
-                else
-                  ..._blockedEmails.map((email) => ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.block, color: Colors.red),
-                        title: Text(email),
-                        trailing: OutlinedButton(
-                          onPressed: () async {
-                            await _supabase
-                                .from('blocked_users')
-                                .delete()
-                                .eq('blocker_id', _userId!)
-                                .eq('blocked_email', email);
-                            setState(() => _blockedEmails.remove(email));
-                            setModalState(() {});
-                          },
-                          child: const Text('Unblock'),
-                        ),
-                      )),
-                const Divider(height: 24),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.logout, color: Colors.red),
-                  title: const Text('Log Out', style: TextStyle(color: Colors.red)),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _supabase.auth.signOut();
-                    if (mounted) {
-                      Navigator.pushAndRemoveUntil(
-                        context,
-                        MaterialPageRoute(builder: (_) => const AuthScreen()),
-                        (route) => false,
-                      );
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    void _openSettingsSheet() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const SettingsScreen()),
     );
+    _loadProfileData();
   }
+
+        
+                
+  
   @override
   Widget build(BuildContext context) {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
