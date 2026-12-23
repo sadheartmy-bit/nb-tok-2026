@@ -7,6 +7,7 @@ import 'comment_screen.dart';
 import 'studio_screen.dart';
 import 'social_screen.dart';
 import 'profile_screen.dart';
+import 'diamond_gift_sheet.dart';
 
 
 class HomeScreen extends StatefulWidget {
@@ -1518,42 +1519,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: isSaved ? const Color(0xFF1877F2) : Colors.black87,
                   ),
                 ),
-                InkWell(
-                  onTap: () => _openDiamondGiftSheet(post),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: isGifted ? Colors.green.withOpacity(0.15) : Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isGifted ? Colors.green : Colors.grey.shade400,
-                        width: 1.3,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.diamond,
-                          size: 20,
-                          color: isGifted ? Colors.green : Colors.white,
-                          shadows: const [Shadow(color: Colors.black54, blurRadius: 3)],
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '$diamonds',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: isGifted ? Colors.green.shade800 : Colors.black87,
-                          ),
+                               SparklingDiamondButton(
+                          postId: postId,
+                          creatorId: (post['user_id'] ?? '').toString(),
+                          initialSent: isGifted,
                         ),
                       ],
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
+     
+            
           InkWell(
             onTap: () {
               if (_isGuest) {
