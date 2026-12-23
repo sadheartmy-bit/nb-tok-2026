@@ -240,7 +240,7 @@ class _CreatorWalletScreenState extends State<CreatorWalletScreen> {
                           ),
                         ),
                         const SizedBox(height: 14),
-                        ElevatedButton.icon(
+                                                ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: canWithdraw
                                 ? const Color(0xFF1877F2)
@@ -250,6 +250,23 @@ class _CreatorWalletScreenState extends State<CreatorWalletScreen> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
                           onPressed: canWithdraw ? _openWithdrawModal : null,
+                          icon: Icon(canWithdraw ? Icons.account_balance : Icons.lock_outline),
+                          label: Text(
+                            canWithdraw ? 'Withdraw to Bank / Card' : 'Locked Below \$10.00',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+
 class _WithdrawPayoutSheet extends StatefulWidget {
   final double availableUsd;
   final ValueChanged<double> onSuccess;
