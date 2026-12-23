@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'auth_screen.dart';
 import 'create_post_screen.dart';
 import 'comment_screen.dart';
 
@@ -14,7 +15,44 @@ class _HomeScreenState extends State<HomeScreen> {
   final _supabase = Supabase.instance.client;
   int _currentTab = 0;
 
+  bool get _isGuest => _supabase.auth.currentSession == null;
+
+  void _showAccountRequiredDialog(String actionName) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Account Required'),
+        content: Text('Please create an account or log in to $actionName on NB Tok.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1877F2),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const AuthScreen()),
+                (route) => false,
+              );
+            },
+            child: const Text('Create Account / Log In'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _toggleLike(String postId, int currentLikes) async {
+    if (_isGuest) {
+      _showAccountRequiredDialog('like posts');
+      return;
+    }
     await _supabase
         .from('posts')
         .update({'likes_count': currentLikes + 1})
@@ -28,8 +66,17 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('NB Tok'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout, color: Colors.black87),
-            onPressed: () => _supabase.auth.signOut(),
+            icon: Icon(_isGuest ? Icons.login : Icons.logout, color: Colors.black87),
+            onPressed: () async {
+              if (!_isGuest) await _supabase.auth.signOut();
+              if (mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AuthScreen()),
+                  (route) => false,
+                );
+              }
+            },
           ),
         ],
       ),
@@ -39,7 +86,13 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedItemColor: const Color(0xFF1877F2),
         unselectedItemColor: Colors.grey,
         type: BottomNavigationBarType.fixed,
-        onTap: (index) => setState(() => _currentTab = index),
+        onTap: (index) {
+          if (_isGuest && index != 0) {
+            _showAccountRequiredDialog('access this section');
+            return;
+          }
+          setState(() => _currentTab = index);
+        },
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
           BottomNavigationBarItem(icon: Icon(Icons.people), label: 'Friends'),
@@ -54,10 +107,16 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       children: [
         InkWell(
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const CreatePostScreen()),
-          ),
+          onTap: () {
+            if (_isGuest) {
+              _showAccountRequiredDialog('create a post');
+              return;
+            }
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+            );
+          },
           child: Container(
             color: Colors.white,
             padding: const EdgeInsets.all(12),
@@ -149,12 +208,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                 label: Text('Like ($likes)'),
                               ),
                               TextButton.icon(
-                                onPressed: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => CommentScreen(postId: post['id'].toString()),
-                                  ),
-                                ),
+                                onPressed: () {
+                                  if (_isGuest) {
+                                    _showAccountRequiredDialog('comment on posts');
+                                    return;
+                                  }
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => CommentScreen(postId: post['id'].toString()),
+                                    ),
+                                  );
+                                },
                                 icon: const Icon(Icons.comment_outlined),
                                 label: const Text('Comment'),
                               ),
