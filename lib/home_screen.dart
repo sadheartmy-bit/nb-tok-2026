@@ -7,7 +7,7 @@ import 'comment_screen.dart';
 import 'studio_screen.dart';
 import 'social_screen.dart';
 import 'profile_screen.dart';
-import 'wallet_screen.dart';
+
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -562,18 +562,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF1877F2))),
             ),
             const Divider(),
-            ListTile(
-              leading: const Icon(Icons.account_balance_wallet, color: Colors.green),
-              title: const Text('NB Tok Wallet & Payout'),
-              onTap: () {
-                Navigator.pop(context);
-                if (_isGuest) {
-                  _showAccountRequiredDialog('open your wallet');
-                } else {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatorWalletScreen()));
-                }
-              },
-            ),
             ListTile(
               leading: const Icon(Icons.bookmark, color: Colors.blue),
               title: const Text('Saved Posts'),
