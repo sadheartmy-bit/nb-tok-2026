@@ -35,6 +35,12 @@ class _SparklingDiamondButtonState extends State<SparklingDiamondButton> {
       );
       return;
     }
+    if (widget.creatorId == user.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You cannot send diamonds to your own post')),
+      );
+      return;
+    }
 
     int currentDiamonds = 0;
     try {
