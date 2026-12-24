@@ -1330,7 +1330,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
-  }
+  
 
     Widget _buildStoriesRow() {
     final sortedStories = [..._stories]..sort((a, b) {
