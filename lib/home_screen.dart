@@ -1027,8 +1027,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              SparklingDiamondButton(
-                onTap: () {
+                            SparklingDiamondButton(
+                onPressed: () {
+
                   if (_isGuest) {
                     _showAccountRequiredDialog('send Diamonds');
                     return;
