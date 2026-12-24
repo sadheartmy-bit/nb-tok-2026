@@ -1,14 +1,17 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:timeago/timeago.dart' as timeago;
 import 'auth_screen.dart';
 import 'create_post_screen.dart';
 import 'comment_screen.dart';
 import 'studio_screen.dart';
+import 'story_viewer_screen.dart';
 import 'social_screen.dart';
 import 'profile_screen.dart';
 import 'diamond_gift_sheet.dart';
-
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -29,6 +32,8 @@ class _HomeScreenState extends State<HomeScreen> {
   final Set<String> _hiddenPostIds = {};
   final Set<String> _blockedEmails = {};
   final Set<String> _sentFriendRequests = {};
+  final Set<String> _viewedStoryIds = {};
+  Map<String, dynamic>? _activeDraft;
 
   bool get _isGuest => _supabase.auth.currentSession == null;
   String? get _currentUserId => _supabase.auth.currentUser?.id;
@@ -40,19 +45,33 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadAllData();
   }
 
+  Future<void> _loadDraftBanner() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('nb_tok_active_draft');
+    if (mounted) {
+      setState(() {
+        _activeDraft = raw != null ? jsonDecode(raw) : null;
+      });
+    }
+  }
+
   Future<void> _loadAllData() async {
     if (mounted) setState(() => _isLoading = true);
+    await _loadDraftBanner();
     try {
       final postsRes = await _supabase
           .from('posts')
           .select()
           .order('created_at', ascending: false);
 
+      final cutoff24h =
+          DateTime.now().subtract(const Duration(hours: 24)).toIso8601String();
       final storiesRes = await _supabase
           .from('stories')
           .select()
+          .gte('created_at', cutoff24h)
           .order('created_at', ascending: false)
-          .limit(15);
+          .limit(25);
 
       final profilesRes = await _supabase
           .from('profiles')
@@ -67,6 +86,14 @@ class _HomeScreenState extends State<HomeScreen> {
         _savedPostIds
           ..clear()
           ..addAll((savedRes as List).map((e) => e['post_id'].toString()));
+
+        final viewedRes = await _supabase
+            .from('story_views')
+            .select('story_id')
+            .eq('viewer_id', _currentUserId!);
+        _viewedStoryIds
+          ..clear()
+          ..addAll((viewedRes as List).map((e) => e['story_id'].toString()));
 
         final blockedRes = await _supabase
             .from('blocked_users')
@@ -96,6 +123,12 @@ class _HomeScreenState extends State<HomeScreen> {
               .toList();
           _isLoading = false;
         });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
       }
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
@@ -498,7 +531,42 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
-          _roundTopIcon(Icons.add, _showFacebookPlusMenu),
+                    PopupMenuButton<String>(
+            offset: const Offset(0, 44),
+            color: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            onSelected: (val) async {
+              if (_isGuest && val != 'live') {
+                _showAccountRequiredDialog('create content');
+                return;
+              }
+              if (val == 'live') {
+                _showGoLiveComingSoonDialog();
+              } else if (val == 'post') {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatePostScreen()));
+                _loadAllData();
+              } else {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => StudioScreen(initialMode: val)));
+                _loadAllData();
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'post', child: ListTile(dense: true, leading: Icon(Icons.edit_square, color: Colors.black87), title: Text('Post', style: TextStyle(fontWeight: FontWeight.w600)))),
+              PopupMenuItem(value: 'story', child: ListTile(dense: true, leading: Icon(Icons.auto_stories, color: Colors.blue), title: Text('Story', style: TextStyle(fontWeight: FontWeight.w600)))),
+              PopupMenuItem(value: 'reel', child: ListTile(dense: true, leading: Icon(Icons.movie_creation_outlined, color: Colors.pink), title: Text('Reel', style: TextStyle(fontWeight: FontWeight.w600)))),
+              PopupMenuItem(value: 'video', child: ListTile(dense: true, leading: Icon(Icons.video_library_outlined, color: Colors.green), title: Text('Video', style: TextStyle(fontWeight: FontWeight.w600)))),
+              PopupMenuItem(value: 'note', child: ListTile(dense: true, leading: Icon(Icons.chat_bubble_outline, color: Colors.orange), title: Text('Note', style: TextStyle(fontWeight: FontWeight.w600)))),
+              PopupMenuItem(value: 'live', child: ListTile(dense: true, leading: Icon(Icons.sensors, color: Colors.red), title: Text('Live', style: TextStyle(fontWeight: FontWeight.w600)))),
+            ],
+            child: CircleAvatar(
+              radius: 18,
+              backgroundColor: Colors.grey.shade200,
+              child: const Icon(Icons.add, color: Colors.black87, size: 22),
+            ),
+          ),
+
+
+
           const SizedBox(width: 8),
           _roundTopIcon(Icons.search, () {
             if (_isGuest) {
@@ -1264,72 +1332,160 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildStoriesRow() {
-    return Container(
-      height: 155,
-      color: Colors.white,
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        itemCount: _stories.length + 1,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return InkWell(
-              onTap: () async {
-                if (_isGuest) {
-                  _showAccountRequiredDialog('create a story');
-                  return;
-                }
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => const StudioScreen(initialMode: 'story')));
-                _loadAllData();
-              },
-              child: Container(
-                width: 95,
-                margin: const EdgeInsets.only(right: 8),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.grey.shade300),
+    Widget _buildStoriesRow() {
+    final sortedStories = [..._stories]..sort((a, b) {
+        final aSeen = _viewedStoryIds.contains(a['id'].toString()) ? 1 : 0;
+        final bSeen = _viewedStoryIds.contains(b['id'].toString()) ? 1 : 0;
+        return aSeen.compareTo(bSeen);
+      });
+
+    return Column(
+      children: [
+        if (_activeDraft != null)
+          Container(
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            color: const Color(0xFFE7F3FF),
+            child: Row(
+              children: [
+                const Icon(Icons.edit_note, color: Color(0xFF1877F2)),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('You have an unfinished draft',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
                 ),
-                child: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CircleAvatar(
-                      backgroundColor: Color(0xFF1877F2),
-                      child: Icon(Icons.add, color: Colors.white),
+                TextButton(
+                  onPressed: () async {
+                    final mode = (_activeDraft?['mode'] ?? 'story').toString();
+                    await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => StudioScreen(initialMode: mode)));
+                    _loadAllData();
+                  },
+                  child: const Text('Continue'),
+                ),
+              ],
+            ),
+          ),
+        Container(
+          height: 162,
+          color: Colors.white,
+          margin: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: sortedStories.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return InkWell(
+                  onTap: () async {
+                    if (_isGuest) {
+                      _showAccountRequiredDialog('create a story');
+                      return;
+                    }
+                    await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) =>
+                                const StudioScreen(initialMode: 'story')));
+                    _loadAllData();
+                  },
+                  child: Container(
+                    width: 96,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey.shade300),
                     ),
-                    SizedBox(height: 8),
-                    Text('Create\nstory', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                  ],
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircleAvatar(
+                            backgroundColor: Color(0xFF1877F2),
+                            child: Icon(Icons.add, color: Colors.white)),
+                        SizedBox(height: 8),
+                        Text('Create\nstory',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                );
+              }
+
+              final story = sortedStories[index - 1];
+              final storyId = story['id'].toString();
+              final bool isSeen = _viewedStoryIds.contains(storyId);
+              final String mediaUrl = (story['media_url'] ?? '').toString();
+
+              return InkWell(
+                onTap: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => StoryViewerScreen(
+                        stories: sortedStories,
+                        initialIndex: index - 1,
+                        onStoryViewed: () {
+                          if (mounted) {
+                            setState(() => _viewedStoryIds.add(storyId));
+                          }
+                        },
+                      ),
+                    ),
+                  );
+                  _loadAllData();
+                },
+                child: Container(
+                  width: 96,
+                  margin: const EdgeInsets.only(right: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1877F2),
+                    borderRadius: BorderRadius.circular(12),
+                    image: mediaUrl.isNotEmpty
+                        ? DecorationImage(
+                            image: NetworkImage(mediaUrl), fit: BoxFit.cover)
+                        : null,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.black26, Colors.black54],
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _RotatingStoryRing(isSeen: isSeen),
+                        Text(
+                          (story['author_name'] ?? 'Story').toString(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            );
-          }
-          final story = _stories[index - 1];
-          return Container(
-            width: 95,
-            margin: const EdgeInsets.only(right: 8),
-            decoration: BoxDecoration(
-              color: Colors.black87,
-              borderRadius: BorderRadius.circular(12),
-              image: story['media_url'] != null
-                  ? DecorationImage(image: NetworkImage(story['media_url']), fit: BoxFit.cover)
-                  : null,
-            ),
-            alignment: Alignment.bottomLeft,
-            padding: const EdgeInsets.all(6),
-            child: Text(
-              (story['author_name'] ?? 'Story').toString(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11, shadows: [Shadow(blurRadius: 4)]),
-            ),
-          );
-        },
-      ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
+
 
   Widget _buildPeopleYouMayKnowSection() {
     return Container(
@@ -1566,6 +1722,87 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView.builder(
       itemCount: savedList.length,
       itemBuilder: (context, index) => _buildPostCard(savedList[index]),
+    );
+  }
+}
+class _RotatingStoryRing extends StatefulWidget {
+  final bool isSeen;
+  const _RotatingStoryRing({required this.isSeen});
+
+  @override
+  State<_RotatingStoryRing> createState() => _RotatingStoryRingState();
+}
+
+class _RotatingStoryRingState extends State<_RotatingStoryRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl =
+        AnimationController(vsync: this, duration: const Duration(seconds: 4));
+    if (!widget.isSeen) _ctrl.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RotatingStoryRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isSeen) {
+      _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 40,
+      height: 40,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (!widget.isSeen)
+            RotationTransition(
+              turns: _ctrl,
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: SweepGradient(
+                    colors: [
+                      Color(0xFF1877F2),
+                      Color(0xFF00E5FF),
+                      Color(0xFF1877F2)
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.grey.shade400, width: 2),
+              ),
+            ),
+          const CircleAvatar(
+            radius: 16,
+            backgroundColor: Colors.white,
+            child: Icon(Icons.person, color: Color(0xFF1877F2), size: 20),
+          ),
+        ],
+      ),
     );
   }
 }
