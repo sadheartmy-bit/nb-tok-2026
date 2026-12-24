@@ -61,12 +61,21 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Login Required'),
         content: Text('Please log in or create an account to $action.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1877F2), foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1877F2),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () {
               Navigator.pop(ctx);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AuthScreen()),
+              );
             },
             child: const Text('Log In'),
           ),
@@ -79,15 +88,24 @@ class _HomeScreenState extends State<HomeScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircleAvatar(radius: 26, backgroundColor: Color(0xFFFFEBEE), child: Icon(Icons.sensors, color: Colors.red, size: 30)),
+            const CircleAvatar(
+              radius: 26,
+              backgroundColor: Color(0xFFFFEBEE),
+              child: Icon(Icons.sensors, color: Colors.red, size: 30),
+            ),
             const SizedBox(height: 12),
-            const Text('NB Tok Live — Coming Soon', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text(
+              'NB Tok Live — Coming Soon',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 8),
             const Text(
               'Live video streaming is being upgraded for global HD broadcast and will unlock in our next official update.',
@@ -98,7 +116,10 @@ class _HomeScreenState extends State<HomeScreen> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1877F2), foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1877F2),
+                  foregroundColor: Colors.white,
+                ),
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('Got It'),
               ),
@@ -112,31 +133,62 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadDraftBanner() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('nb_tok_active_draft');
-    if (mounted) setState(() => _activeDraft = raw != null ? jsonDecode(raw) : null);
+    if (mounted) {
+      setState(() => _activeDraft = raw != null ? jsonDecode(raw) : null);
+    }
   }
 
   Future<void> _loadAllData() async {
     if (mounted) setState(() => _isLoading = true);
     await _loadDraftBanner();
     try {
-      final postsRes = await _supabase.from('posts').select().order('created_at', ascending: false);
-      final cutoff24h = DateTime.now().subtract(const Duration(hours: 24)).toIso8601String();
-      final storiesRes = await _supabase.from('stories').select().gte('created_at', cutoff24h).order('created_at', ascending: false).limit(25);
+      final postsRes = await _supabase
+          .from('posts')
+          .select()
+          .order('created_at', ascending: false);
+      final cutoff24h =
+          DateTime.now().subtract(const Duration(hours: 24)).toIso8601String();
+      final storiesRes = await _supabase
+          .from('stories')
+          .select()
+          .gte('created_at', cutoff24h)
+          .order('created_at', ascending: false)
+          .limit(25);
       final profilesRes = await _supabase.from('profiles').select().limit(15);
 
       if (!_isGuest && _currentUserId != null) {
-        final savedRes = await _supabase.from('saved_posts').select('post_id').eq('user_id', _currentUserId!);
-        _savedPostIds..clear()..addAll((savedRes as List).map((e) => e['post_id'].toString()));
+        final savedRes = await _supabase
+            .from('saved_posts')
+            .select('post_id')
+            .eq('user_id', _currentUserId!);
+        _savedPostIds
+          ..clear()
+          ..addAll((savedRes as List).map((e) => e['post_id'].toString()));
 
-        final viewedRes = await _supabase.from('story_views').select('story_id').eq('viewer_id', _currentUserId!);
-        _viewedStoryIds..clear()..addAll((viewedRes as List).map((e) => e['story_id'].toString()));
+        final viewedRes = await _supabase
+            .from('story_views')
+            .select('story_id')
+            .eq('viewer_id', _currentUserId!);
+        _viewedStoryIds
+          ..clear()
+          ..addAll((viewedRes as List).map((e) => e['story_id'].toString()));
 
-        final blockedRes = await _supabase.from('blocked_users').select('blocked_email').eq('blocker_id', _currentUserId!);
-        _blockedEmails..clear()..addAll((blockedRes as List).map((e) => e['blocked_email'].toString()));
+        final blockedRes = await _supabase
+            .from('blocked_users')
+            .select('blocked_email')
+            .eq('blocker_id', _currentUserId!);
+        _blockedEmails
+          ..clear()
+          ..addAll((blockedRes as List).map((e) => e['blocked_email'].toString()));
 
         if (_currentUserEmail != null) {
-          final reqRes = await _supabase.from('friendships').select('receiver_email').eq('sender_email', _currentUserEmail!);
-          _sentFriendRequests..clear()..addAll((reqRes as List).map((e) => e['receiver_email'].toString()));
+          final reqRes = await _supabase
+              .from('friendships')
+              .select('receiver_email')
+              .eq('sender_email', _currentUserEmail!);
+          _sentFriendRequests
+            ..clear()
+            ..addAll((reqRes as List).map((e) => e['receiver_email'].toString()));
         }
       }
 
@@ -144,7 +196,9 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() {
           _posts = List<Map<String, dynamic>>.from(postsRes);
           _stories = List<Map<String, dynamic>>.from(storiesRes);
-          _suggestedUsers = List<Map<String, dynamic>>.from(profilesRes).where((u) => u['email'] != _currentUserEmail).toList();
+          _suggestedUsers = List<Map<String, dynamic>>.from(profilesRes)
+              .where((u) => u['email'] != _currentUserEmail)
+              .toList();
           _isLoading = false;
         });
       }
@@ -152,7 +206,6 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-
   Future<void> _toggleLike(Map<String, dynamic> post) async {
     if (_isGuest) {
       _showAccountRequiredDialog('like posts');
@@ -161,7 +214,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final postId = post['id'].toString();
     final isLiked = _likedPostIds.contains(postId);
     final currentLikes = (post['likes_count'] ?? 0) as int;
-    final newLikes = isLiked ? (currentLikes > 0 ? currentLikes - 1 : 0) : currentLikes + 1;
+    final newLikes =
+        isLiked ? (currentLikes > 0 ? currentLikes - 1 : 0) : currentLikes + 1;
     setState(() {
       if (isLiked) {
         _likedPostIds.remove(postId);
@@ -187,13 +241,20 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     });
     if (isSaved) {
-      await _supabase.from('saved_posts').delete().eq('user_id', _currentUserId!).eq('post_id', postId);
+      await _supabase
+          .from('saved_posts')
+          .delete()
+          .eq('user_id', _currentUserId!)
+          .eq('post_id', postId);
     } else {
-      await _supabase.from('saved_posts').insert({'user_id': _currentUserId!, 'post_id': postId});
+      await _supabase
+          .from('saved_posts')
+          .insert({'user_id': _currentUserId!, 'post_id': postId});
     }
   }
 
-  Future<void> _sendDiamondGift(Map<String, dynamic> post, int diamondCount, double usdAmount) async {
+  Future<void> _sendDiamondGift(
+      Map<String, dynamic> post, int diamondCount, double usdAmount) async {
     if (_isGuest || _currentUserEmail == null) {
       _showAccountRequiredDialog('send Diamonds');
       return;
@@ -204,34 +265,66 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     try {
-      final walletRes = await _supabase.from('wallets').select().eq('user_email', _currentUserEmail!).maybeSingle();
-      final senderBalance = double.tryParse((walletRes?['balance'] ?? 0).toString()) ?? 0.0;
+      final walletRes = await _supabase
+          .from('wallets')
+          .select()
+          .eq('user_email', _currentUserEmail!)
+          .maybeSingle();
+      final senderBalance =
+          double.tryParse((walletRes?['balance'] ?? 0).toString()) ?? 0.0;
       if (senderBalance < usdAmount) {
-        _showSnack('Insufficient balance. Please top up in Diamond Vault.', isError: true);
+        _showSnack('Insufficient balance. Please top up in Diamond Vault.',
+            isError: true);
         return;
       }
       final postId = post['id'].toString();
-      final prevDiamonds = (double.tryParse((post['diamonds_count'] ?? 0).toString()) ?? 0).toInt();
+      final prevDiamonds =
+          (double.tryParse((post['diamonds_count'] ?? 0).toString()) ?? 0)
+              .toInt();
       final updatedDiamonds = prevDiamonds + diamondCount;
       final creatorShare = double.parse((usdAmount * 0.50).toStringAsFixed(2));
       final ownerShare = double.parse((usdAmount * 0.50).toStringAsFixed(2));
 
       setState(() => post['diamonds_count'] = updatedDiamonds);
-      await _supabase.from('wallets').update({'balance': double.parse((senderBalance - usdAmount).toStringAsFixed(2))}).eq('user_email', _currentUserEmail!);
+      await _supabase.from('wallets').update({
+        'balance':
+            double.parse((senderBalance - usdAmount).toStringAsFixed(2))
+      }).eq('user_email', _currentUserEmail!);
 
       if (receiverEmail.isNotEmpty) {
-        final recWallet = await _supabase.from('wallets').select().eq('user_email', receiverEmail).maybeSingle();
+        final recWallet = await _supabase
+            .from('wallets')
+            .select()
+            .eq('user_email', receiverEmail)
+            .maybeSingle();
         if (recWallet == null) {
-          await _supabase.from('wallets').insert({'user_email': receiverEmail, 'balance': 0.00, 'earned_diamonds': creatorShare});
+          await _supabase.from('wallets').insert({
+            'user_email': receiverEmail,
+            'balance': 0.00,
+            'earned_diamonds': creatorShare,
+          });
         } else {
-          final recEarned = double.tryParse(recWallet['earned_diamonds'].toString()) ?? 0.0;
-          await _supabase.from('wallets').update({'earned_diamonds': double.parse((recEarned + creatorShare).toStringAsFixed(2))}).eq('user_email', receiverEmail);
+          final recEarned =
+              double.tryParse(recWallet['earned_diamonds'].toString()) ?? 0.0;
+          await _supabase.from('wallets').update({
+            'earned_diamonds':
+                double.parse((recEarned + creatorShare).toStringAsFixed(2))
+          }).eq('user_email', receiverEmail);
         }
       }
 
-      final ownerRes = await _supabase.from('owner_revenue').select().eq('id', 1).maybeSingle();
-      final prevOwnerTotal = double.tryParse((ownerRes?['total_earned'] ?? 0).toString()) ?? 0.0;
-      await _supabase.from('owner_revenue').upsert({'id': 1, 'total_earned': double.parse((prevOwnerTotal + ownerShare).toStringAsFixed(2))});
+      final ownerRes = await _supabase
+          .from('owner_revenue')
+          .select()
+          .eq('id', 1)
+          .maybeSingle();
+      final prevOwnerTotal =
+          double.tryParse((ownerRes?['total_earned'] ?? 0).toString()) ?? 0.0;
+      await _supabase.from('owner_revenue').upsert({
+        'id': 1,
+        'total_earned':
+            double.parse((prevOwnerTotal + ownerShare).toStringAsFixed(2))
+      });
 
       await _supabase.from('diamond_gifts').insert({
         'post_id': postId,
@@ -241,7 +334,9 @@ class _HomeScreenState extends State<HomeScreen> {
         'creator_share': creatorShare,
         'owner_commission': ownerShare,
       });
-      await _supabase.from('posts').update({'diamonds_count': updatedDiamonds}).eq('id', postId);
+      await _supabase
+          .from('posts')
+          .update({'diamonds_count': updatedDiamonds}).eq('id', postId);
       _showSnack('Sent $diamondCount Green Diamonds!');
     } catch (e) {
       _showSnack('Gift failed: $e', isError: true);
@@ -259,13 +354,20 @@ class _HomeScreenState extends State<HomeScreen> {
         iconTheme: const IconThemeData(color: Colors.black87),
         title: const Text(
           'nb tok',
-          style: TextStyle(color: Color(0xFF1877F2), fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: -0.8),
+          style: TextStyle(
+            color: Color(0xFF1877F2),
+            fontSize: 26,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -0.8,
+          ),
         ),
         actions: [
           PopupMenuButton<String>(
             offset: const Offset(0, 44),
             color: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
             onSelected: (val) async {
               if (_isGuest && val != 'live') {
                 _showAccountRequiredDialog('create content');
@@ -274,22 +376,84 @@ class _HomeScreenState extends State<HomeScreen> {
               if (val == 'live') {
                 _showGoLiveComingSoonDialog();
               } else if (val == 'post') {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatePostScreen()));
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+                );
                 _loadAllData();
               } else {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => StudioScreen(initialMode: val)));
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => StudioScreen(initialMode: val)),
+                );
                 _loadAllData();
               }
             },
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'post', child: ListTile(dense: true, leading: Icon(Icons.edit_square, color: Colors.black87), title: Text('Post', style: TextStyle(fontWeight: FontWeight.w600)))),
-              PopupMenuItem(value: 'story', child: ListTile(dense: true, leading: Icon(Icons.auto_stories, color: Colors.blue), title: Text('Story', style: TextStyle(fontWeight: FontWeight.w600)))),
-              PopupMenuItem(value: 'reel', child: ListTile(dense: true, leading: Icon(Icons.movie_creation_outlined, color: Colors.pink), title: Text('Reel', style: TextStyle(fontWeight: FontWeight.w600)))),
-              PopupMenuItem(value: 'video', child: ListTile(dense: true, leading: Icon(Icons.video_library_outlined, color: Colors.green), title: Text('Video', style: TextStyle(fontWeight: FontWeight.w600)))),
-              PopupMenuItem(value: 'note', child: ListTile(dense: true, leading: Icon(Icons.chat_bubble_outline, color: Colors.orange), title: Text('Note', style: TextStyle(fontWeight: FontWeight.w600)))),
-              PopupMenuItem(value: 'live', child: ListTile(dense: true, leading: Icon(Icons.sensors, color: Colors.red), title: Text('Live', style: TextStyle(fontWeight: FontWeight.w600)))),
+              PopupMenuItem(
+                value: 'post',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.edit_square, color: Colors.black87),
+                  title: Text('Post',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'story',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.auto_stories, color: Colors.blue),
+                  title: Text('Story',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'reel',
+                child: ListTile(
+                  dense: true,
+                  leading:
+                      Icon(Icons.movie_creation_outlined, color: Colors.pink),
+                  title: Text('Reel',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'video',
+                child: ListTile(
+                  dense: true,
+                  leading:
+                      Icon(Icons.video_library_outlined, color: Colors.green),
+                  title: Text('Video',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'note',
+                child: ListTile(
+                  dense: true,
+                  leading:
+                      Icon(Icons.chat_bubble_outline, color: Colors.orange),
+                  title: Text('Note',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'live',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.sensors, color: Colors.red),
+                  title: Text('Live',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ),
             ],
-            child: CircleAvatar(radius: 18, backgroundColor: Colors.grey.shade200, child: const Icon(Icons.add, color: Colors.black87, size: 22)),
+            child: CircleAvatar(
+              radius: 18,
+              backgroundColor: Colors.grey.shade200,
+              child: const Icon(Icons.add, color: Colors.black87, size: 22),
+            ),
           ),
           const SizedBox(width: 8),
           _roundTopIcon(Icons.search, () {
@@ -297,7 +461,10 @@ class _HomeScreenState extends State<HomeScreen> {
               _showAccountRequiredDialog('search people');
               return;
             }
-            Navigator.push(context, MaterialPageRoute(builder: (_) => const SocialSearchScreen()));
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SocialSearchScreen()),
+            );
           }),
           const SizedBox(width: 8),
           _roundTopIcon(Icons.chat_bubble, () {
@@ -305,7 +472,10 @@ class _HomeScreenState extends State<HomeScreen> {
               _showAccountRequiredDialog('use Messenger');
               return;
             }
-            Navigator.push(context, MaterialPageRoute(builder: (_) => const MessengerInboxScreen()));
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const MessengerInboxScreen()),
+            );
           }),
           const SizedBox(width: 10),
         ],
@@ -326,7 +496,8 @@ class _HomeScreenState extends State<HomeScreen> {
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
           BottomNavigationBarItem(icon: Icon(Icons.bookmark), label: 'Saved'),
-          BottomNavigationBarItem(icon: Icon(Icons.notifications), label: 'Alerts'),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.notifications), label: 'Alerts'),
           BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
@@ -337,7 +508,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
-      child: CircleAvatar(radius: 18, backgroundColor: Colors.grey.shade200, child: Icon(icon, color: Colors.black87, size: 20)),
+      child: CircleAvatar(
+        radius: 18,
+        backgroundColor: Colors.grey.shade200,
+        child: Icon(icon, color: Colors.black87, size: 20),
+      ),
     );
   }
 
@@ -346,7 +521,16 @@ class _HomeScreenState extends State<HomeScreen> {
       child: SafeArea(
         child: Column(
           children: [
-            const ListTile(title: Text('NB Tok Menu', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF1877F2)))),
+            const ListTile(
+              title: Text(
+                'NB Tok Menu',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1877F2),
+                ),
+              ),
+            ),
             const Divider(),
             ListTile(
               leading: const Icon(Icons.bookmark, color: Colors.blue),
@@ -361,12 +545,19 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
             ListTile(
-              leading: Icon(_isGuest ? Icons.login : Icons.logout, color: Colors.red),
+              leading: Icon(_isGuest ? Icons.login : Icons.logout,
+                  color: Colors.red),
               title: Text(_isGuest ? 'Log In / Create Account' : 'Log Out'),
               onTap: () async {
                 Navigator.pop(context);
                 if (!_isGuest) await _supabase.auth.signOut();
-                if (mounted) Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const AuthScreen()), (_) => false);
+                if (mounted) {
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AuthScreen()),
+                    (_) => false,
+                  );
+                }
               },
             ),
           ],
@@ -394,14 +585,19 @@ class _HomeScreenState extends State<HomeScreen> {
         : RefreshIndicator(
             onRefresh: _loadAllData,
             child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics()),
               cacheExtent: 1000,
               children: [
                 _buildQuickCreateCard(),
                 _buildStoriesRow(),
                 if (_suggestedUsers.isNotEmpty) _buildPeopleYouMayKnowSection(),
                 if (visiblePosts.isEmpty)
-                  const Padding(padding: EdgeInsets.all(40), child: Center(child: Text('No posts yet. Tap + above to share!')))
+                  const Padding(
+                    padding: EdgeInsets.all(40),
+                    child: Center(
+                        child: Text('No posts yet. Tap + above to share!')),
+                  )
                 else
                   ...visiblePosts.map((post) => _buildPostCard(post)),
               ],
@@ -415,7 +611,10 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.all(12),
       child: Row(
         children: [
-          const CircleAvatar(backgroundColor: Color(0xFF1877F2), child: Icon(Icons.person, color: Colors.white)),
+          const CircleAvatar(
+            backgroundColor: Color(0xFF1877F2),
+            child: Icon(Icons.person, color: Colors.white),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: InkWell(
@@ -424,13 +623,23 @@ class _HomeScreenState extends State<HomeScreen> {
                   _showAccountRequiredDialog('create a post');
                   return;
                 }
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatePostScreen()));
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+                );
                 _loadAllData();
               },
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(24)),
-                child: const Text("What's on your mind?", style: TextStyle(color: Colors.black87)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: const Text(
+                  "What's on your mind?",
+                  style: TextStyle(color: Colors.black87),
+                ),
               ),
             ),
           ),
@@ -441,7 +650,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 _showAccountRequiredDialog('upload photos');
                 return;
               }
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatePostScreen()));
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+              );
               _loadAllData();
             },
           ),
@@ -449,7 +661,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
   Widget _buildStoriesRow() {
     final sortedStories = [..._stories]..sort((a, b) {
         final aSeen = _viewedStoryIds.contains(a['id'].toString()) ? 1 : 0;
@@ -468,11 +679,16 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 const Icon(Icons.edit_note, color: Color(0xFF1877F2)),
                 const SizedBox(width: 8),
-                const Expanded(child: Text('You have an unfinished draft', style: TextStyle(fontWeight: FontWeight.w600))),
+                const Expanded(
+                    child: Text('You have an unfinished draft',
+                        style: TextStyle(fontWeight: FontWeight.w600))),
                 TextButton(
                   onPressed: () async {
                     final mode = (_activeDraft?['mode'] ?? 'story').toString();
-                    await Navigator.push(context, MaterialPageRoute(builder: (_) => StudioScreen(initialMode: mode)));
+                    await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => StudioScreen(initialMode: mode)));
                     _loadAllData();
                   },
                   child: const Text('Continue'),
@@ -496,19 +712,31 @@ class _HomeScreenState extends State<HomeScreen> {
                       _showAccountRequiredDialog('create a story');
                       return;
                     }
-                    await Navigator.push(context, MaterialPageRoute(builder: (_) => const StudioScreen(initialMode: 'story')));
+                    await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) =>
+                                const StudioScreen(initialMode: 'story')));
                     _loadAllData();
                   },
                   child: Container(
                     width: 96,
                     margin: const EdgeInsets.only(right: 8),
-                    decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.shade300)),
+                    decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.grey.shade300)),
                     child: const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        CircleAvatar(backgroundColor: Color(0xFF1877F2), child: Icon(Icons.add, color: Colors.white)),
+                        CircleAvatar(
+                            backgroundColor: Color(0xFF1877F2),
+                            child: Icon(Icons.add, color: Colors.white)),
                         SizedBox(height: 8),
-                        Text('Create\nstory', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                        Text('Create\nstory',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 12)),
                       ],
                     ),
                   ),
@@ -527,7 +755,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         stories: sortedStories,
                         initialIndex: index - 1,
                         onStoryViewed: () {
-                          if (mounted) setState(() => _viewedStoryIds.add(storyId));
+                          if (mounted) {
+                            setState(() => _viewedStoryIds.add(storyId));
+                          }
                         },
                       ),
                     ),
@@ -540,20 +770,32 @@ class _HomeScreenState extends State<HomeScreen> {
                   decoration: BoxDecoration(
                     color: const Color(0xFF1877F2),
                     borderRadius: BorderRadius.circular(12),
-                    image: mediaUrl.isNotEmpty ? DecorationImage(image: NetworkImage(mediaUrl), fit: BoxFit.cover) : null,
+                    image: mediaUrl.isNotEmpty
+                        ? DecorationImage(
+                            image: NetworkImage(mediaUrl), fit: BoxFit.cover)
+                        : null,
                   ),
                   child: Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
-                      gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black26, Colors.black54]),
+                      gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.black26, Colors.black54]),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         _RotatingStoryRing(isSeen: isSeen),
-                        Text((story['author_name'] ?? 'Story').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11)),
+                        Text((story['author_name'] ?? 'Story').toString(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 11)),
                       ],
                     ),
                   ),
@@ -574,7 +816,8 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('People You May Know', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const Text('People You May Know',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 10),
           SizedBox(
             height: 155,
@@ -589,16 +832,31 @@ class _HomeScreenState extends State<HomeScreen> {
                   width: 130,
                   margin: const EdgeInsets.only(right: 8),
                   padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(12)),
+                  decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade300),
+                      borderRadius: BorderRadius.circular(12)),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const CircleAvatar(radius: 24, backgroundColor: Color(0xFF1877F2), child: Icon(Icons.person, color: Colors.white)),
+                      const CircleAvatar(
+                          radius: 24,
+                          backgroundColor: Color(0xFF1877F2),
+                          child: Icon(Icons.person, color: Colors.white)),
                       const SizedBox(height: 6),
-                      Text((u['full_name'] ?? email).toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      Text((u['full_name'] ?? email).toString(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12)),
                       const SizedBox(height: 6),
                       ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: isSent ? Colors.grey.shade300 : const Color(0xFF1877F2), foregroundColor: isSent ? Colors.black87 : Colors.white, minimumSize: const Size(double.infinity, 30)),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: isSent
+                                ? Colors.grey.shade300
+                                : const Color(0xFF1877F2),
+                            foregroundColor:
+                                isSent ? Colors.black87 : Colors.white,
+                            minimumSize: const Size(double.infinity, 30)),
                         onPressed: () async {
                           if (_isGuest || _currentUserEmail == null) {
                             _showAccountRequiredDialog('add friends');
@@ -606,10 +864,15 @@ class _HomeScreenState extends State<HomeScreen> {
                           }
                           if (!isSent) {
                             setState(() => _sentFriendRequests.add(email));
-                            await _supabase.from('friendships').insert({'sender_email': _currentUserEmail!, 'receiver_email': email, 'status': 'pending'});
+                            await _supabase.from('friendships').insert({
+                              'sender_email': _currentUserEmail!,
+                              'receiver_email': email,
+                              'status': 'pending'
+                            });
                           }
                         },
-                        child: Text(isSent ? 'Requested' : 'Add Friend', style: const TextStyle(fontSize: 11)),
+                        child: Text(isSent ? 'Requested' : 'Add Friend',
+                            style: const TextStyle(fontSize: 11)),
                       ),
                     ],
                   ),
@@ -621,7 +884,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
   Widget _buildPostCard(Map<String, dynamic> post) {
     final postId = post['id'].toString();
     final isLiked = _likedPostIds.contains(postId);
@@ -630,7 +892,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final diamondsCount = (post['diamonds_count'] ?? 0) as int;
     final imageUrl = (post['image_url'] ?? '').toString();
     final musicTitle = (post['music_title'] ?? '').toString();
-    final createdAt = post['created_at'] != null ? timeago.format(DateTime.parse(post['created_at'].toString())) : 'Just now';
+    final createdAt = post['created_at'] != null
+        ? timeago.format(DateTime.parse(post['created_at'].toString()))
+        : 'Just now';
 
     return Container(
       color: Colors.white,
@@ -641,14 +905,29 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Row(
             children: [
-              const CircleAvatar(backgroundColor: Color(0xFF1877F2), child: Icon(Icons.person, color: Colors.white)),
+              const CircleAvatar(
+                backgroundColor: Color(0xFF1877F2),
+                child: Icon(Icons.person, color: Colors.white),
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text((post['author_email'] ?? 'NB Tok User').toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                    Text(createdAt, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                    Text(
+                      (post['author_email'] ?? 'NB Tok User').toString(),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      createdAt,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -661,20 +940,34 @@ class _HomeScreenState extends State<HomeScreen> {
           if (musicTitle.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Chip(avatar: const Icon(Icons.music_note, size: 16, color: Color(0xFF1877F2)), label: Text(musicTitle, style: const TextStyle(fontSize: 12))),
+              child: Chip(
+                avatar: const Icon(Icons.music_note,
+                    size: 16, color: Color(0xFF1877F2)),
+                label: Text(musicTitle, style: const TextStyle(fontSize: 12)),
+              ),
             ),
           const SizedBox(height: 8),
-          Text((post['content'] ?? '').toString(), style: const TextStyle(fontSize: 15)),
+          Text((post['content'] ?? '').toString(),
+              style: const TextStyle(fontSize: 15)),
           if (imageUrl.isNotEmpty) ...[
             const SizedBox(height: 10),
-            ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(imageUrl, width: double.infinity, fit: BoxFit.cover)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.network(imageUrl,
+                  width: double.infinity, fit: BoxFit.cover),
+            ),
           ],
           const SizedBox(height: 8),
           Row(
             children: [
               Text('$likesCount Likes'),
               const Spacer(),
-              if (diamondsCount > 0) Text('💎 $diamondsCount Diamonds', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.amber)),
+              if (diamondsCount > 0)
+                Text(
+                  '💎 $diamondsCount Diamonds',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, color: Colors.amber),
+                ),
             ],
           ),
           const Divider(),
@@ -685,13 +978,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 onPressed: () => _toggleLike(post),
                 icon: Icon(
                   isLiked ? Icons.thumb_up : Icons.thumb_up_outlined,
-                  color: isLiked ? const Color(0xFF1877F2) : Colors.grey.shade700,
+                  color: isLiked
+                      ? const Color(0xFF1877F2)
+                      : Colors.grey.shade700,
                   size: 20,
                 ),
                 label: Text(
                   'Like',
                   style: TextStyle(
-                    color: isLiked ? const Color(0xFF1877F2) : Colors.grey.shade700,
+                    color: isLiked
+                        ? const Color(0xFF1877F2)
+                        : Colors.grey.shade700,
                   ),
                 ),
               ),
@@ -703,23 +1000,30 @@ class _HomeScreenState extends State<HomeScreen> {
                   }
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => CommentScreen(postId: postId)),
+                    MaterialPageRoute(
+                        builder: (_) => CommentScreen(postId: postId)),
                   );
                 },
-                icon: Icon(Icons.comment_outlined, color: Colors.grey.shade700, size: 20),
-                label: Text('Comment', style: TextStyle(color: Colors.grey.shade700)),
+                icon: Icon(Icons.comment_outlined,
+                    color: Colors.grey.shade700, size: 20),
+                label: Text('Comment',
+                    style: TextStyle(color: Colors.grey.shade700)),
               ),
               TextButton.icon(
                 onPressed: () => _toggleSavePost(postId),
                 icon: Icon(
                   isSaved ? Icons.bookmark : Icons.bookmark_border,
-                  color: isSaved ? const Color(0xFF1877F2) : Colors.grey.shade700,
+                  color: isSaved
+                      ? const Color(0xFF1877F2)
+                      : Colors.grey.shade700,
                   size: 20,
                 ),
                 label: Text(
                   'Save',
                   style: TextStyle(
-                    color: isSaved ? const Color(0xFF1877F2) : Colors.grey.shade700,
+                    color: isSaved
+                        ? const Color(0xFF1877F2)
+                        : Colors.grey.shade700,
                   ),
                 ),
               ),
@@ -734,8 +1038,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     isScrollControlled: true,
                     backgroundColor: Colors.transparent,
                     builder: (_) => DiamondGiftSheet(
-                      receiverName: (post['author_email'] ?? 'Creator').toString(),
-                      onSendGift: (diamonds, usd) => _sendDiamondGift(post, diamonds, usd),
+                      receiverName:
+                          (post['author_email'] ?? 'Creator').toString(),
+                      onSendGift: (diamonds, usd) =>
+                          _sendDiamondGift(post, diamonds, usd),
                     ),
                   );
                 },
@@ -748,8 +1054,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildSavedTab() {
-    final savedList = _posts.where((p) => _savedPostIds.contains(p['id'].toString())).toList();
-    if (savedList.isEmpty) return const Center(child: Text('No saved posts yet.'));
+    final savedList = _posts
+        .where((p) => _savedPostIds.contains(p['id'].toString()))
+        .toList();
+    if (savedList.isEmpty) {
+      return const Center(child: Text('No saved posts yet.'));
+    }
     return ListView(children: savedList.map((p) => _buildPostCard(p)).toList());
   }
 }
@@ -769,7 +1079,8 @@ class _RotatingStoryRingState extends State<_RotatingStoryRing>
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 4));
+    _ctrl =
+        AnimationController(vsync: this, duration: const Duration(seconds: 4));
     if (!widget.isSeen) _ctrl.repeat();
   }
 
@@ -806,7 +1117,11 @@ class _RotatingStoryRingState extends State<_RotatingStoryRing>
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: SweepGradient(
-                    colors: [Color(0xFF1877F2), Color(0xFF00E5FF), Color(0xFF1877F2)],
+                    colors: [
+                      Color(0xFF1877F2),
+                      Color(0xFF00E5FF),
+                      Color(0xFF1877F2)
+                    ],
                   ),
                 ),
               ),
