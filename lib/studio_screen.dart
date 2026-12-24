@@ -1,553 +1,723 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:http/http.dart' as http;
 import 'package:audioplayers/audioplayers.dart';
+import 'package:camera/camera.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:video_player/video_player.dart';
 
 class StudioScreen extends StatefulWidget {
-  final String initialMode; // 'reel', 'video', 'story', 'note', 'camera'
-  const StudioScreen({super.key, this.initialMode = 'reel'});
+  final String initialMode;
+  const StudioScreen({super.key, this.initialMode = 'story'});
 
   @override
   State<StudioScreen> createState() => _StudioScreenState();
 }
 
 class _StudioScreenState extends State<StudioScreen> {
+  static const Color fbBg = Color(0xFFF0F2F5);
+  static const Color fbWhite = Color(0xFFFFFFFF);
+  static const Color fbBlue = Color(0xFF1877F2);
+  static const Color fbText = Color(0xFF050505);
+  static const Color fbSubText = Color(0xFF65676B);
+
   final _supabase = Supabase.instance.client;
   final _picker = ImagePicker();
   final _audioPlayer = AudioPlayer();
-  final _captionController = TextEditingController();
-  final _musicSearchController = TextEditingController();
+  final _textStoryController = TextEditingController();
 
   late String _mode;
-  int _selectedDuration = 30; // 15, 30, 60, 90, 0 (Unlimited)
-  File? _selectedFile;
+  String _activeView = 'picker';
+  String _selectedPrivacy = 'Public';
+
+  CameraController? _cameraController;
+  List<CameraDescription> _cameras = [];
+  int _selectedCameraIndex = 0;
+  bool _isCameraReady = false;
+  bool _isRecording = false;
+  bool _isFlashOn = false;
+  int _selectedTimer = 0;
+  int _countdownValue = 0;
+  Timer? _countdownTimer;
+  int _recordingSeconds = 0;
+  Timer? _recordDurationTimer;
+
+  File? _mediaFile;
   bool _isVideo = false;
+  VideoPlayerController? _videoController;
+
+  int _bgGradientIndex = 0;
+  final List<List<Color>> _storyGradients = [
+    [const Color(0xFF1877F2), const Color(0xFF00C6FF)],
+    [const Color(0xFFFF416C), const Color(0xFFFF4B2B)],
+    [const Color(0xFF8E2DE2), const Color(0xFF4A00E0)],
+    [const Color(0xFF11998E), const Color(0xFF38EF7D)],
+    [const Color(0xFFF7971E), const Color(0xFFFFD200)],
+  ];
+
+  Map<String, String>? _selectedMusic;
+  String _selectedEffect = 'Normal';
+  String _overlayText = '';
+  Offset _textOffset = const Offset(70, 240);
+  String _selectedSticker = '';
+  Offset _stickerOffset = const Offset(140, 320);
+  String _mentionUser = '';
+  bool _isSquareCrop = false;
   bool _isUploading = false;
 
-  // Music State
-  List<Map<String, String>> _musicList = [];
-  bool _isLoadingMusic = false;
-  String? _playingUrl;
-  Map<String, String>? _selectedMusic;
-  String _selectedCategory = 'Trending';
-
-  final List<String> _categories = [
-    'Trending',
-    'Nepali Hits',
-    'Hindi Songs',
-    'English Pop',
-    'Funny Sounds',
-  ];
+  final List<String> _effectsList = ['Normal', '8K UltraHD', 'Warm Sunset', 'Glitch', 'B&W', 'Vivid'];
+  final List<String> _stickersList = ['❤️', '🔥', '😂', '😍', '🎉', '✨', '👑', '💎', '🇳🇵', '🌍', '🎵', '💯'];
 
   @override
   void initState() {
     super.initState();
-    _mode = widget.initialMode;
-    if (_mode == 'video') {
-      _selectedDuration = 0; // Unlimited
+    _mode = widget.initialMode.toLowerCase();
+    if (_mode == 'note') {
+      _activeView = 'text_story';
+    } else if (_mode == 'reel' || _mode == 'video' || _mode == 'camera') {
+      _openLiveCamera();
     }
-    _fetchMusic('trending hits 2026');
   }
 
   @override
   void dispose() {
+    _cameraController?.dispose();
+    _videoController?.dispose();
     _audioPlayer.dispose();
-    _captionController.dispose();
-    _musicSearchController.dispose();
+    _textStoryController.dispose();
+    _countdownTimer?.cancel();
+    _recordDurationTimer?.cancel();
     super.dispose();
   }
 
-  void _showSnack(String msg, {bool isError = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade700,
+  Future<void> _openLiveCamera() async {
+    setState(() => _activeView = 'camera');
+    try {
+      _cameras = await availableCameras();
+      if (_cameras.isNotEmpty) {
+        _cameraController = CameraController(_cameras[_selectedCameraIndex], ResolutionPreset.high, enableAudio: true);
+        await _cameraController!.initialize();
+        if (mounted) setState(() => _isCameraReady = true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pickFromGallery({required bool isVideo}) async {
+    final XFile? picked = isVideo
+        ? await _picker.pickVideo(source: ImageSource.gallery)
+        : await _picker.pickImage(source: ImageSource.gallery, imageQuality: 90);
+    if (picked != null) await _loadMediaIntoEditor(File(picked.path), isVideo: isVideo);
+  }
+
+  Future<void> _loadMediaIntoEditor(File file, {required bool isVideo}) async {
+    await _videoController?.dispose();
+    _videoController = null;
+    _mediaFile = file;
+    _isVideo = isVideo;
+    if (isVideo) {
+      _videoController = VideoPlayerController.file(file);
+      await _videoController!.initialize();
+      await _videoController!.setLooping(true);
+      await _videoController!.play();
+    }
+    setState(() => _activeView = 'editor');
+  }
+
+  Future<void> _startCapture({required bool recordVideo}) async {
+    if (_selectedTimer > 0 && !_isRecording) {
+      setState(() => _countdownValue = _selectedTimer);
+      _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) async {
+        if (_countdownValue <= 1) {
+          t.cancel();
+          setState(() => _countdownValue = 0);
+          await _runCapture(recordVideo: recordVideo);
+        } else {
+          setState(() => _countdownValue--);
+        }
+      });
+    } else {
+      await _runCapture(recordVideo: recordVideo);
+    }
+  }
+
+  Future<void> _runCapture({required bool recordVideo}) async {
+    if (_cameraController == null || !_cameraController!.value.isInitialized) return;
+    if (!recordVideo) {
+      final photo = await _cameraController!.takePicture();
+      await _audioPlayer.stop();
+      await _loadMediaIntoEditor(File(photo.path), isVideo: false);
+    } else if (_isRecording) {
+      _recordDurationTimer?.cancel();
+      final video = await _cameraController!.stopVideoRecording();
+      await _audioPlayer.stop();
+      setState(() {
+        _isRecording = false;
+        _recordingSeconds = 0;
+      });
+      await _loadMediaIntoEditor(File(video.path), isVideo: true);
+    } else {
+      await _cameraController!.startVideoRecording();
+      if (_selectedMusic != null && _selectedMusic!['url']!.isNotEmpty) {
+        await _audioPlayer.play(UrlSource(_selectedMusic!['url']!));
+      }
+      setState(() {
+        _isRecording = true;
+        _recordingSeconds = 0;
+      });
+      _recordDurationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _recordingSeconds++);
+      });
+    }
+  }
+
+  void _openMusicSheet() {
+    String tab = 'For You';
+    String query = '';
+    List<Map<String, String>> results = [];
+    bool loading = false;
+    final curated = [
+      {'title': 'Resham Firiri Remix', 'artist': 'Nepali Folk', 'tag': 'For You', 'url': 'https://soundhelix.com' '/examples/mp3/SoundHelix-Song-1.mp3'},
+      {'title': 'Kutu Ma Kutu', 'artist': 'Rajan Raj', 'tag': 'Trending', 'url': 'https://soundhelix.com' '/examples/mp3/SoundHelix-Song-2.mp3'},
+      {'title': 'Timro Pratiksha', 'artist': 'Shallum Lama', 'tag': 'For You', 'url': 'https://soundhelix.com' '/examples/mp3/SoundHelix-Song-3.mp3'},
+      {'title': 'Global Beat', 'artist': 'Top Hits', 'tag': 'Trending', 'url': 'https://soundhelix.com' '/examples/mp3/SoundHelix-Song-4.mp3'},
+    ];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: fbWhite,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModal) {
+          Future<void> search(String q) async {
+            if (q.trim().isEmpty) return;
+            setModal(() => loading = true);
+            try {
+              final url = 'https://apple.com' '/search?term=${Uri.encodeComponent(q)}&media=music&limit=20';
+              final res = await http.get(Uri.parse(url));
+              if (res.statusCode == 200) {
+                final items = (jsonDecode(res.body)['results'] as List?) ?? [];
+                setModal(() {
+                  results = items
+                      .map<Map<String, String>>((e) => {
+                            'title': (e['trackName'] ?? 'Track').toString(),
+                            'artist': (e['artistName'] ?? 'Artist').toString(),
+                            'url': (e['previewUrl'] ?? '').toString(),
+                          })
+                      .where((m) => m['url']!.isNotEmpty)
+                      .toList();
+                });
+              }
+            } catch (_) {}
+            setModal(() => loading = false);
+          }
+
+          final list = query.isNotEmpty ? results : curated.where((s) => s['tag'] == tab).toList();
+          return SizedBox(
+            height: MediaQuery.of(context).size.height * 0.72,
+            child: Column(
+              children: [
+                const Padding(padding: EdgeInsets.all(12), child: Text('Add Music', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: TextField(
+                    onChanged: (v) {
+                      setModal(() => query = v);
+                      search(v);
+                    },
+                    decoration: InputDecoration(
+                      hintText: 'Search Nepali, Hindi, English songs...',
+                      prefixIcon: const Icon(Icons.search),
+                      filled: true,
+                      fillColor: fbBg,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: ['For You', 'Trending'].map((t) => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: ChoiceChip(
+                      label: Text(t),
+                      selected: tab == t && query.isEmpty,
+                      onSelected: (_) => setModal(() {
+                        tab = t;
+                        query = '';
+                      }),
+                    ),
+                  )).toList(),
+                ),
+                Expanded(
+                  child: loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : ListView.builder(
+                          itemCount: list.length,
+                          itemBuilder: (_, i) {
+                            final s = list[i];
+                            return ListTile(
+                              leading: const CircleAvatar(child: Icon(Icons.music_note)),
+                              title: Text(s['title']!),
+                              subtitle: Text(s['artist']!),
+                              trailing: ElevatedButton(
+                                style: ElevatedButton.styleFrom(backgroundColor: fbBlue, foregroundColor: fbWhite),
+                                onPressed: () async {
+                                  setState(() => _selectedMusic = s);
+                                  await _audioPlayer.play(UrlSource(s['url']!));
+                                  if (mounted) Navigator.pop(ctx);
+                                },
+                                child: const Text('Use'),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
-  Future<void> _fetchMusic(String query) async {
-    if (query.trim().isEmpty) return;
-    setState(() => _isLoadingMusic = true);
-    try {
-      final uri = Uri.parse(
-        'https://apple.com{Uri.encodeComponent(query)}&media=music&limit=25',
-      );
-      final response = await http.get(uri);
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final results = (data['results'] as List?) ?? [];
-        final parsed = results
-            .where((item) => item['previewUrl'] != null)
-            .map<Map<String, String>>((item) => {
-                  'title': (item['trackName'] ?? 'Unknown Track').toString(),
-                  'artist': (item['artistName'] ?? 'Artist').toString(),
-                  'url': item['previewUrl'].toString(),
-                  'cover': (item['artworkUrl100'] ?? '').toString(),
-                })
-            .toList();
-        if (mounted) {
-          setState(() {
-            _musicList = parsed;
-            _isLoadingMusic = false;
-          });
-        }
-      } else {
-        if (mounted) setState(() => _isLoadingMusic = false);
-      }
-    } catch (_) {
-      if (mounted) setState(() => _isLoadingMusic = false);
-    }
-  }
-
-  Future<void> _togglePreviewMusic(String url) async {
-    if (_playingUrl == url) {
+  Future<void> _handleExit() async {
+    final hasWork = _mediaFile != null || _textStoryController.text.trim().isNotEmpty || _overlayText.isNotEmpty || _selectedSticker.isNotEmpty;
+    if (!hasWork) {
       await _audioPlayer.stop();
-      setState(() => _playingUrl = null);
-    } else {
-      await _audioPlayer.stop();
-      await _audioPlayer.play(UrlSource(url));
-      setState(() => _playingUrl = url);
+      if (mounted) Navigator.pop(context);
+      return;
     }
-  }
-
-  Future<void> _recordVideoWithCamera() async {
-    if (_selectedMusic != null) {
-      await _audioPlayer.play(UrlSource(_selectedMusic!['url']!));
-      setState(() => _playingUrl = _selectedMusic!['url']);
-    }
-    final picked = await _picker.pickVideo(
-      source: ImageSource.camera,
-      maxDuration: _selectedDuration > 0
-          ? Duration(seconds: _selectedDuration)
-          : const Duration(minutes: 30),
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: fbWhite,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const ListTile(title: Text('Want to finish this later?', style: TextStyle(fontWeight: FontWeight.bold))),
+          ListTile(
+            leading: const Icon(Icons.bookmark_outline),
+            title: const Text('Save as draft'),
+            onTap: () async {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('nb_tok_active_draft', jsonEncode({'mode': _mode, 'text': _textStoryController.text, 'overlay': _overlayText}));
+              await _audioPlayer.stop();
+              if (mounted) {
+                Navigator.pop(ctx);
+                Navigator.pop(context, 'draft_saved');
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline, color: Colors.red),
+            title: const Text('Discard', style: TextStyle(color: Colors.red)),
+            onTap: () async {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.remove('nb_tok_active_draft');
+              await _audioPlayer.stop();
+              if (mounted) {
+                Navigator.pop(ctx);
+                Navigator.pop(context);
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit, color: fbBlue),
+            title: const Text('Continue', style: TextStyle(color: fbBlue)),
+            onTap: () => Navigator.pop(ctx),
+          ),
+        ],
+      ),
     );
-    await _audioPlayer.stop();
-    setState(() => _playingUrl = null);
-
-    if (picked != null) {
-      setState(() {
-        _selectedFile = File(picked.path);
-        _isVideo = true;
-      });
-    }
   }
 
-  Future<void> _takePhotoWithCamera() async {
-    final picked = await _picker.pickImage(source: ImageSource.camera, imageQuality: 85);
-    if (picked != null) {
-      setState(() {
-        _selectedFile = File(picked.path);
-        _isVideo = false;
-      });
-    }
+  void _openPrivacySheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: fbWhite,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: ['Public', 'Followers', 'Only Me'].map((p) => ListTile(
+          leading: Icon(p == 'Only Me' ? Icons.lock : (p == 'Followers' ? Icons.group : Icons.public), color: fbBlue),
+          title: Text(p),
+          trailing: _selectedPrivacy == p ? const Icon(Icons.check, color: fbBlue) : null,
+          onTap: () {
+            setState(() => _selectedPrivacy = p);
+            Navigator.pop(ctx);
+          },
+        )).toList(),
+      ),
+    );
   }
 
-  Future<void> _pickFromGallery({required bool video}) async {
-    final picked = video
-        ? await _picker.pickVideo(source: ImageSource.gallery)
-        : await _picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
-    if (picked != null) {
-      setState(() {
-        _selectedFile = File(picked.path);
-        _isVideo = video;
-      });
-    }
-  }
-  Future<void> _publishCreation() async {
+  Future<void> _publish() async {
     final user = _supabase.auth.currentUser;
-    if (user == null) {
-      _showSnack('Please log in first.', isError: true);
-      return;
-    }
-    final caption = _captionController.text.trim();
-    if (_mode != 'note' && _selectedFile == null) {
-      _showSnack('Please record or select a photo/video first.', isError: true);
-      return;
-    }
-    if (_mode == 'note' && caption.isEmpty) {
-      _showSnack('Please write something for your Note.', isError: true);
-      return;
-    }
+    if (user == null) return;
+    final caption = _activeView == 'text_story' ? _textStoryController.text.trim() : _overlayText.trim();
+    if (_activeView != 'text_story' && _mediaFile == null) return;
+    if (_activeView == 'text_story' && caption.isEmpty) return;
 
     setState(() => _isUploading = true);
     try {
-      String? publicUrl;
-      if (_selectedFile != null) {
-        final ext = _selectedFile!.path.split('.').last;
-        final fileName = '${user.id}_${DateTime.now().millisecondsSinceEpoch}.$ext';
-        await _supabase.storage.from('post_images').upload(fileName, _selectedFile!);
-        publicUrl = _supabase.storage.from('post_images').getPublicUrl(fileName);
+      String? url;
+      if (_mediaFile != null) {
+        final ext = _mediaFile!.path.split('.').last;
+        final name = '${user.id}_${DateTime.now().millisecondsSinceEpoch}.$ext';
+        await _supabase.storage.from('post_images').upload(name, _mediaFile!);
+        url = _supabase.storage.from('post_images').getPublicUrl(name);
       }
-
       if (_mode == 'story') {
         await _supabase.from('stories').insert({
           'user_id': user.id,
           'author_name': user.userMetadata?['full_name'] ?? user.email,
-          'media_url': publicUrl,
+          'media_url': url ?? '',
+          'media_type': _activeView == 'text_story' ? 'text' : (_isVideo ? 'video' : 'image'),
           'caption': caption,
+          'bg_index': _bgGradientIndex,
+          'sticker': _selectedSticker,
+          'mention': _mentionUser,
+          'effect': _selectedEffect,
+          'privacy': _selectedPrivacy,
+          'music_title': _selectedMusic?['title'] ?? '',
+          'music_url': _selectedMusic?['url'] ?? '',
         });
       } else {
         await _supabase.from('posts').insert({
           'user_id': user.id,
           'author_email': user.userMetadata?['full_name'] ?? user.email,
           'content': caption,
-          'image_url': _isVideo ? null : publicUrl,
-          'video_url': _isVideo ? publicUrl : null,
+          'image_url': _isVideo ? null : url,
+          'video_url': _isVideo ? url : null,
           'music_title': _selectedMusic?['title'],
           'music_url': _selectedMusic?['url'],
           'post_type': _mode,
+          'privacy': _selectedPrivacy,
           'likes_count': 0,
         });
       }
-
-      if (mounted) {
-        _showSnack('Published successfully!');
-        Navigator.pop(context, true);
-      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('nb_tok_active_draft');
+      await _audioPlayer.stop();
+      if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      _showSnack('Upload failed: $e', isError: true);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     } finally {
       if (mounted) setState(() => _isUploading = false);
     }
   }
 
+  ColorFilter _effectFilter() {
+    switch (_selectedEffect) {
+      case 'B&W':
+        return const ColorFilter.matrix([0.33, 0.33, 0.33, 0, 0, 0.33, 0.33, 0.33, 0, 0, 0.33, 0.33, 0.33, 0, 0, 0, 0, 0, 1, 0]);
+      case 'Warm Sunset':
+        return const ColorFilter.mode(Color(0x33FF7E00), BlendMode.overlay);
+      case '8K UltraHD':
+        return const ColorFilter.mode(Color(0x1A00B4FF), BlendMode.hardLight);
+      case 'Vivid':
+        return const ColorFilter.mode(Color(0x26FF007F), BlendMode.softLight);
+      case 'Glitch':
+        return const ColorFilter.mode(Color(0x2E00FFCC), BlendMode.difference);
+      default:
+        return const ColorFilter.mode(Colors.transparent, BlendMode.dst);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        title: Text(_getTitle()),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1877F2),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: _isUploading ? null : _publishCreation,
-              child: _isUploading
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                    )
-                  : const Text('Post', style: TextStyle(fontWeight: FontWeight.bold)),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleExit();
+      },
+      child: Scaffold(
+        backgroundColor: fbWhite,
+        body: SafeArea(
+          child: _activeView == 'camera'
+              ? _cameraUI()
+              : _activeView == 'text_story'
+                  ? _textStoryUI()
+                  : _activeView == 'editor'
+                      ? _editorUI()
+                      : _pickerUI(),
+        ),
+      ),
+    );
+  }
+
+  Widget _pickerUI() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            IconButton(icon: const Icon(Icons.close, color: fbText, size: 28), onPressed: _handleExit),
+            const Text('Create story', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: fbText)),
+            const Spacer(),
+            IconButton(icon: const Icon(Icons.settings_outlined, color: fbText), onPressed: _openPrivacySheet),
+          ],
+        ),
+        SizedBox(
+          height: 145,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            children: [
+              _card('Text', Icons.text_fields, [const Color(0xFF9C27B0), const Color(0xFFE91E63)], () => setState(() => _activeView = 'text_story')),
+              _card('Music', Icons.music_note, [const Color(0xFFFF5722), const Color(0xFFFF9800)], () {
+                setState(() => _activeView = 'text_story');
+                _openMusicSheet();
+              }),
+              _card('Camera', Icons.camera_alt, [const Color(0xFF1877F2), const Color(0xFF00B4DB)], _openLiveCamera),
+            ],
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('Gallery ▼', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: fbText)),
+        ),
+        Expanded(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(color: fbBg, borderRadius: BorderRadius.circular(16)),
+            child: Stack(
+              children: [
+                Center(
+                  child: Wrap(
+                    spacing: 12,
+                    children: [
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(backgroundColor: fbBlue, foregroundColor: fbWhite),
+                        onPressed: () => _pickFromGallery(isVideo: false),
+                        icon: const Icon(Icons.image),
+                        label: const Text('Photo'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _pickFromGallery(isVideo: true),
+                        icon: const Icon(Icons.videocam),
+                        label: const Text('Video'),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  right: 16,
+                  bottom: 16,
+                  child: FloatingActionButton(
+                    backgroundColor: fbBlue,
+                    onPressed: _openLiveCamera,
+                    child: const Icon(Icons.camera_alt, color: fbWhite),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
+        ),
+      ],
+    );
+  }
+
+  Widget _card(String title, IconData icon, List<Color> colors, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 105,
+        margin: const EdgeInsets.only(right: 10),
+        decoration: BoxDecoration(gradient: LinearGradient(colors: colors), borderRadius: BorderRadius.circular(14)),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _buildModeSelector(),
-            const SizedBox(height: 12),
-            if (_mode == 'reel' || _mode == 'camera') _buildDurationSelector(),
-            if (_mode != 'note') _buildMediaPreviewAndButtons(),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _captionController,
-              maxLines: _mode == 'note' ? 4 : 2,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: _mode == 'note'
-                    ? 'Share a quick thought or note with friends...'
-                    : 'Write a caption, hashtags...',
-                hintStyle: const TextStyle(color: Colors.white54),
-                filled: true,
-                fillColor: Colors.grey.shade900,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-            if (_mode != 'note') ...[
-              const SizedBox(height: 16),
-              _buildMusicStudioSection(),
-            ],
+            CircleAvatar(backgroundColor: fbWhite, child: Icon(icon, color: colors.first)),
+            const SizedBox(height: 10),
+            Text(title, style: const TextStyle(color: fbWhite, fontWeight: FontWeight.bold)),
           ],
         ),
       ),
     );
   }
 
-  String _getTitle() {
-    switch (_mode) {
-      case 'reel':
-        return 'Create Reel';
-      case 'video':
-        return 'Upload Long Video';
-      case 'story':
-        return 'Create 24h Story';
-      case 'note':
-        return 'Share a Note';
-      default:
-        return 'NB Tok Camera';
-    }
-  }
-  Widget _buildModeSelector() {
-    final modes = [
-      {'id': 'reel', 'label': 'Reel'},
-      {'id': 'video', 'label': 'Long Video'},
-      {'id': 'story', 'label': 'Story'},
-      {'id': 'note', 'label': 'Note'},
-    ];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: modes.map((m) {
-          final isSelected = _mode == m['id'];
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(m['label']!),
-              selected: isSelected,
-              selectedColor: const Color(0xFF1877F2),
-              labelStyle: TextStyle(color: isSelected ? Colors.white : Colors.white70),
-              backgroundColor: Colors.grey.shade900,
-              onSelected: (_) => setState(() {
-                _mode = m['id']!;
-                _selectedDuration = _mode == 'video' ? 0 : 30;
-              }),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Widget _buildDurationSelector() {
-    final durations = [
-      {'sec': 15, 'label': '15s'},
-      {'sec': 30, 'label': '30s'},
-      {'sec': 60, 'label': '60s'},
-      {'sec': 90, 'label': '90s'},
-      {'sec': 0, 'label': 'Unlimited'},
-    ];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: durations.map((d) {
-          final sec = d['sec'] as int;
-          final isSelected = _selectedDuration == sec;
-          return InkWell(
-            onTap: () => setState(() => _selectedDuration = sec),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: isSelected ? Colors.redAccent : Colors.grey.shade900,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                d['label'] as String,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Widget _buildMediaPreviewAndButtons() {
+  Widget _textStoryUI() {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade900,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white12),
-      ),
+      decoration: BoxDecoration(gradient: LinearGradient(colors: _storyGradients[_bgGradientIndex])),
       child: Column(
         children: [
-          if (_selectedFile != null) ...[
-            if (!_isVideo)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.file(_selectedFile!, height: 240, width: double.infinity, fit: BoxFit.cover),
-              )
-            else
-              Container(
-                height: 160,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.black54,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.videocam, color: Colors.greenAccent, size: 48),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Video Ready: ${_selectedFile!.path.split('/').last}',
-                      style: const TextStyle(color: Colors.white70, fontSize: 12),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 12),
-          ],
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            alignment: WrapAlignment.center,
+          Row(
             children: [
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
-                onPressed: _recordVideoWithCamera,
-                icon: const Icon(Icons.videocam),
-                label: Text(_selectedDuration > 0 ? 'Record ${_selectedDuration}s Video' : 'Record Video'),
-              ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.blueAccent, foregroundColor: Colors.white),
-                onPressed: _takePhotoWithCamera,
-                icon: const Icon(Icons.camera_alt),
-                label: const Text('Take Photo'),
-              ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
-                onPressed: () => _pickFromGallery(video: true),
-                icon: const Icon(Icons.video_library),
-                label: const Text('Gallery Video'),
-              ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
-                onPressed: () => _pickFromGallery(video: false),
-                icon: const Icon(Icons.photo_library),
-                label: const Text('Gallery Photo'),
+              IconButton(icon: const Icon(Icons.close, color: fbWhite, size: 28), onPressed: _handleExit),
+              const Spacer(),
+              IconButton(icon: const Icon(Icons.music_note, color: fbWhite), onPressed: _openMusicSheet),
+              IconButton(
+                icon: const Icon(Icons.palette, color: fbWhite),
+                onPressed: () => setState(() => _bgGradientIndex = (_bgGradientIndex + 1) % _storyGradients.length),
               ),
             ],
           ),
+          if (_selectedMusic != null) Chip(label: Text(_selectedMusic!['title']!)),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: TextField(
+                  controller: _textStoryController,
+                  maxLines: null,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: fbWhite, fontSize: 26, fontWeight: FontWeight.bold),
+                  decoration: const InputDecoration(hintText: 'Write your story or poem...', hintStyle: TextStyle(color: Colors.white70), border: InputBorder.none),
+                ),
+              ),
+            ),
+          ),
+          _shareBar(),
         ],
       ),
     );
   }
 
-  Widget _buildMusicStudioSection() {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade900,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+  Widget _cameraUI() {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_isCameraReady && _cameraController != null) CameraPreview(_cameraController!) else const Center(child: CircularProgressIndicator()),
+        if (_countdownValue > 0) Center(child: CircleAvatar(radius: 40, child: Text('$_countdownValue', style: const TextStyle(fontSize: 36)))),
+        Positioned(
+          top: 10,
+          left: 10,
+          right: 10,
+          child: Row(
             children: [
-              const Icon(Icons.music_note, color: Colors.pinkAccent),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'Global Music & Funny Sounds',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-                ),
+              IconButton(icon: const Icon(Icons.close, color: fbWhite), onPressed: _handleExit),
+              const Spacer(),
+              ActionChip(label: Text(_selectedMusic?['title'] ?? 'Add Music'), onPressed: _openMusicSheet),
+              const Spacer(),
+              IconButton(
+                icon: Icon(_isFlashOn ? Icons.flash_on : Icons.flash_off, color: fbWhite),
+                onPressed: () async {
+                  _isFlashOn = !_isFlashOn;
+                  await _cameraController?.setFlashMode(_isFlashOn ? FlashMode.torch : FlashMode.off);
+                  setState(() {});
+                },
               ),
-              if (_selectedMusic != null)
-                TextButton(
-                  onPressed: () => setState(() => _selectedMusic = null),
-                  child: const Text('Remove', style: TextStyle(color: Colors.redAccent)),
-                ),
             ],
           ),
-          if (_selectedMusic != null)
-            Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.pinkAccent.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(8),
+        ),
+        Positioned(
+          right: 12,
+          top: 70,
+          child: Column(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.flip_camera_ios, color: fbWhite),
+                onPressed: () async {
+                  if (_cameras.length < 2) return;
+                  _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras.length;
+                  await _cameraController?.dispose();
+                  await _openLiveCamera();
+                },
               ),
-              child: Text(
-                'Selected Sound: ${_selectedMusic!['title']} - ${_selectedMusic!['artist']}',
-                style: const TextStyle(color: Colors.pinkAccent, fontWeight: FontWeight.bold),
+              ActionChip(
+                label: Text(_selectedTimer == 0 ? 'Timer' : '${_selectedTimer}s'),
+                onPressed: () {
+                  final t = List<int>.of([0, 3, 10, 15, 30]);
+                  setState(() => _selectedTimer = t[(t.indexOf(_selectedTimer) + 1) % t.length]);
+                },
               ),
-            ),
-          TextField(
-            controller: _musicSearchController,
-            style: const TextStyle(color: Colors.white),
-            onSubmitted: _fetchMusic,
-            decoration: InputDecoration(
-              hintText: 'Search Nepali, Hindi, English, Funny sounds...',
-              hintStyle: const TextStyle(color: Colors.white54, fontSize: 13),
-              prefixIcon: const Icon(Icons.search, color: Colors.white54),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.arrow_forward, color: Colors.pinkAccent),
-                onPressed: () => _fetchMusic(_musicSearchController.text),
+            ],
+          ),
+        ),
+        Positioned(
+          bottom: 20,
+          left: 0,
+          right: 0,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              IconButton(icon: const Icon(Icons.photo_library, color: fbWhite, size: 30), onPressed: () => _pickFromGallery(isVideo: false)),
+              GestureDetector(
+                onTap: () => _startCapture(recordVideo: false),
+                child: Container(width: 70, height: 70, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: fbWhite, width: 4))),
               ),
-              filled: true,
-              fillColor: Colors.black54,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+              IconButton(
+                icon: Icon(_isRecording ? Icons.stop_circle : Icons.videocam, color: _isRecording ? Colors.red : fbWhite, size: 32),
+                onPressed: () => _startCapture(recordVideo: true),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _editorUI() {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColorFiltered(
+          colorFilter: _effectFilter(),
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: _isSquareCrop ? 1.0 : 9 / 16,
+              child: _isVideo && _videoController != null ? VideoPlayer(_videoController!) : Image.file(_mediaFile!, fit: BoxFit.cover),
             ),
           ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: _categories.map((cat) {
-                final isSel = _selectedCategory == cat;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ActionChip(
-                    label: Text(cat, style: TextStyle(color: isSel ? Colors.white : Colors.white70, fontSize: 12)),
-                    backgroundColor: isSel ? Colors.pinkAccent : Colors.black54,
-                    onPressed: () {
-                      setState(() => _selectedCategory = cat);
-                      _fetchMusic(cat);
-                    },
-                  ),
-                );
-              }).toList(),
+        ),
+        if (_overlayText.isNotEmpty)
+          Positioned(
+            left: _textOffset.dx,
+            top: _textOffset.dy,
+            child: GestureDetector(
+              onPanUpdate: (d) => setState(() => _textOffset += d.delta),
+              child: Container(padding: const EdgeInsets.all(8), color: Colors.black45, child: Text(_overlayText, style: const TextStyle(color: fbWhite, fontSize: 22, fontWeight: FontWeight.bold))),
             ),
           ),
-          const SizedBox(height: 10),
-          if (_isLoadingMusic)
-            const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
-          else
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _musicList.length > 10 ? 10 : _musicList.length,
-              itemBuilder: (context, index) {
-                final track = _musicList[index];
-                final url = track['url']!;
-                final isPlaying = _playingUrl == url;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: IconButton(
-                    icon: Icon(isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill,
-                        color: Colors.pinkAccent, size: 34),
-                    onPressed: () => _togglePreviewMusic(url),
-                  ),
-                  title: Text(track['title']!,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white)),
-                  subtitle: Text(track['artist']!,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54)),
-                  trailing: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1877F2), foregroundColor: Colors.white),
-                    onPressed: () {
-                      _audioPlayer.stop();
-                      setState(() {
-                        _playingUrl = null;
-                        _selectedMusic = track;
-                      });
-                      _showSnack('Sound added! Now record or select photo/video.');
-                    },
-                    child: const Text('Use'),
-                  ),
-                );
-              },
-            ),
+        if (_selectedSticker.isNotEmpty)
+          Positioned(
+            left: _stickerOffset.dx,
+            top: _stickerOffset.dy,
+            child: GestureDetector(onPanUpdate: (d) => setState(() => _stickerOffset += d.delta), child: Text(_selectedSticker, style: const TextStyle(fontSize: 50))),
+          ),
+        Positioned(top: 10, left: 10, child: IconButton(icon: const Icon(Icons.close, color: fbWhite), onPressed: _handleExit)),
+        Positioned(
+          right: 10,
+          top: 50,
+          child: Column(
+            children: [
+              IconButton(icon: const Icon(Icons.emoji_emotions, color: fbWhite), onPressed: () => showModalBottomSheet(context: context, builder: (ctx) => Wrap(children: _stickersList.map((s) => TextButton(onPressed: () { setState(() => _selectedSticker = s); Navigator.pop(ctx); }, child: Text(s, style: const TextStyle(fontSize: 30)))).toList()))),
+              IconButton(icon: const Icon(Icons.text_fields, color: fbWhite), onPressed: () {
+                final c = TextEditingController(text: _overlayText);
+                showDialog(context: context, builder: (ctx) => AlertDialog(content: TextField(controller: c), actions: [TextButton(onPressed: () { setState(() => _overlayText = c.text); Navigator.pop(ctx); }, child: const Text('OK'))]));
+              }),
+              IconButton(icon: const Icon(Icons.music_note, color: fbWhite), onPressed: _openMusicSheet),
+              IconButton(icon: const Icon(Icons.auto_awesome, color: fbWhite), onPressed: () => showModalBottomSheet(context: context, builder: (ctx) => ListView(shrinkWrap: true, children: _effectsList.map((e) => ListTile(title: Text(e), onTap: () { setState(() => _selectedEffect = e); Navigator.pop(ctx); })).toList()))),
+              IconButton(icon: const Icon(Icons.crop, color: fbWhite), onPressed: () => setState(() => _isSquareCrop = !_isSquareCrop)),
+              IconButton(icon: const Icon(Icons.alternate_email, color: fbWhite), onPressed: () {
+                final c = TextEditingController(text: _mentionUser);
+                showDialog(context: context, builder: (ctx) => AlertDialog(content: TextField(controller: c), actions: [TextButton(onPressed: () { setState(() => _mentionUser = c.text); Navigator.pop(ctx); }, child: const Text('OK'))]));
+              }),
+            ],
+          ),
+        ),
+        Positioned(bottom: 0, left: 0, right: 0, child: _shareBar()),
+      ],
+    );
+  }
+
+  Widget _shareBar() {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      color: Colors.black54,
+      child: Row(
+        children: [
+          OutlinedButton(onPressed: _openPrivacySheet, child: Text(_selectedPrivacy, style: const TextStyle(color: fbWhite))),
+          const Spacer(),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: fbBlue, foregroundColor: fbWhite),
+            onPressed: _isUploading ? null : _publish,
+            child: _isUploading ? const CircularProgressIndicator(color: fbWhite) : Text(_mode == 'story' ? 'Share to Story' : 'Post'),
+          ),
         ],
       ),
     );
