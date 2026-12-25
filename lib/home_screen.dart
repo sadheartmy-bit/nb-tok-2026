@@ -782,9 +782,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         : Colors.grey.shade700,
                   ),
                 ),
-              ),
-              SparklingDiamondButton(
-                onPressed: () {
+                            InkWell(
+                onTap: () {
                   if (_isGuest) {
                     _showAccountRequiredDialog('send Diamonds');
                     return;
@@ -798,6 +797,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           (post['author_email'] ?? 'Creator').toString(),
                       onSendGift: (diamonds, usd) =>
                           _sendDiamondGift(post, diamonds, usd),
+                    ),
+                  );
+                },
+                child: const SparklingDiamondButton(),
+              ),
+
                     ),
                   );
                 },
