@@ -14,6 +14,7 @@ import 'diamond_gift_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -45,7 +46,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade700));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? Colors.red.shade700 : const Color(0xFF1877F2),
+      ),
+    );
   }
 
   void _showAccountRequiredDialog(String action) {
@@ -55,12 +61,21 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Login Required'),
         content: Text('Please log in or create an account to $action.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1877F2), foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1877F2),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () {
               Navigator.pop(ctx);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AuthScreen()),
+              );
             },
             child: const Text('Log In'),
           ),
@@ -73,19 +88,42 @@ class _HomeScreenState extends State<HomeScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircleAvatar(radius: 26, backgroundColor: Color(0xFFFFEBEE), child: Icon(Icons.sensors, color: Colors.red, size: 30)),
+            const CircleAvatar(
+              radius: 26,
+              backgroundColor: Color(0xFFFFEBEE),
+              child: Icon(Icons.sensors, color: Colors.red, size: 28),
+            ),
             const SizedBox(height: 12),
-            const Text('NB Tok Live — Coming Soon', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text(
+              'NB Tok Live – Coming Soon',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 8),
-            const Text('Live video streaming is being upgraded for global HD broadcast and will unlock in our next official update.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+            const Text(
+              'Live video streaming is being upgraded for global HD broadcast and will unlock in our next official update.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.black54),
+            ),
             const SizedBox(height: 16),
-            SizedBox(width: double.infinity, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1877F2), foregroundColor: Colors.white), onPressed: () => Navigator.pop(ctx), child: const Text('Got It'))),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1877F2),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Got It'),
+              ),
+            ),
           ],
         ),
       ),
@@ -93,37 +131,75 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadDraftBanner() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('nb_tok_active_draft');
-    if (mounted) setState(() => _activeDraft = raw != null ? jsonDecode(raw) : null);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('nb_tok_active_draft');
+      if (mounted) {
+        setState(() => _activeDraft = raw != null ? jsonDecode(raw) : null);
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadAllData() async {
     if (mounted) setState(() => _isLoading = true);
     await _loadDraftBanner();
     try {
-      final postsRes = await _supabase.from('posts').select().order('created_at', ascending: false);
-      final cutoff24h = DateTime.now().subtract(const Duration(hours: 24)).toIso8601String();
-      final storiesRes = await _supabase.from('stories').select().gte('created_at', cutoff24h).order('created_at', ascending: false).limit(25);
+      final postsRes = await _supabase
+          .from('posts')
+          .select()
+          .order('created_at', ascending: false);
+      final cutoff24h =
+          DateTime.now().subtract(const Duration(hours: 24)).toIso8601String();
+      final storiesRes = await _supabase
+          .from('stories')
+          .select()
+          .gte('created_at', cutoff24h)
+          .order('created_at', ascending: false);
       final profilesRes = await _supabase.from('profiles').select().limit(15);
 
       if (!_isGuest && _currentUserId != null) {
-        final savedRes = await _supabase.from('saved_posts').select('post_id').eq('user_id', _currentUserId!);
-        _savedPostIds..clear()..addAll((savedRes as List).map((e) => e['post_id'].toString()));
-        final viewedRes = await _supabase.from('story_views').select('story_id').eq('viewer_id', _currentUserId!);
-        _viewedStoryIds..clear()..addAll((viewedRes as List).map((e) => e['story_id'].toString()));
-        final blockedRes = await _supabase.from('blocked_users').select('blocked_email').eq('blocker_id', _currentUserId!);
-        _blockedEmails..clear()..addAll((blockedRes as List).map((e) => e['blocked_email'].toString()));
+        final savedRes = await _supabase
+            .from('saved_posts')
+            .select('post_id')
+            .eq('user_id', _currentUserId!);
+        _savedPostIds
+          ..clear()
+          ..addAll((savedRes as List).map((e) => e['post_id'].toString()));
+
+        final viewedRes = await _supabase
+            .from('story_views')
+            .select('story_id')
+            .eq('viewer_id', _currentUserId!);
+        _viewedStoryIds
+          ..clear()
+          ..addAll((viewedRes as List).map((e) => e['story_id'].toString()));
+
+        final blockedRes = await _supabase
+            .from('blocked_users')
+            .select('blocked_email')
+            .eq('blocker_id', _currentUserId!);
+        _blockedEmails
+          ..clear()
+          ..addAll((blockedRes as List).map((e) => e['blocked_email'].toString()));
+
         if (_currentUserEmail != null) {
-          final reqRes = await _supabase.from('friendships').select('receiver_email').eq('sender_email', _currentUserEmail!);
-          _sentFriendRequests..clear()..addAll((reqRes as List).map((e) => e['receiver_email'].toString()));
+          final reqRes = await _supabase
+              .from('friendships')
+              .select('receiver_email')
+              .eq('sender_email', _currentUserEmail!);
+          _sentFriendRequests
+            ..clear()
+            ..addAll((reqRes as List).map((e) => e['receiver_email'].toString()));
         }
       }
+
       if (mounted) {
         setState(() {
           _posts = List<Map<String, dynamic>>.from(postsRes);
           _stories = List<Map<String, dynamic>>.from(storiesRes);
-          _suggestedUsers = List<Map<String, dynamic>>.from(profilesRes).where((u) => u['email'] != _currentUserEmail).toList();
+          _suggestedUsers = List<Map<String, dynamic>>.from(profilesRes)
+              .where((u) => u['email'] != _currentUserEmail)
+              .toList();
           _isLoading = false;
         });
       }
@@ -131,59 +207,133 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-
   Future<void> _toggleLike(Map<String, dynamic> post) async {
-    if (_isGuest) { _showAccountRequiredDialog('like posts'); return; }
+    if (_isGuest) {
+      _showAccountRequiredDialog('like posts');
+      return;
+    }
     final postId = post['id'].toString();
     final isLiked = _likedPostIds.contains(postId);
     final currentLikes = (post['likes_count'] ?? 0) as int;
     final newLikes = isLiked ? (currentLikes > 0 ? currentLikes - 1 : 0) : currentLikes + 1;
     setState(() {
-      if (isLiked) { _likedPostIds.remove(postId); } else { _likedPostIds.add(postId); }
+      if (isLiked) {
+        _likedPostIds.remove(postId);
+      } else {
+        _likedPostIds.add(postId);
+      }
       post['likes_count'] = newLikes;
     });
     await _supabase.from('posts').update({'likes_count': newLikes}).eq('id', postId);
   }
 
   Future<void> _toggleSavePost(String postId) async {
-    if (_isGuest || _currentUserId == null) { _showAccountRequiredDialog('save posts'); return; }
+    if (_isGuest || _currentUserId == null) {
+      _showAccountRequiredDialog('save posts');
+      return;
+    }
     final isSaved = _savedPostIds.contains(postId);
-    setState(() { if (isSaved) { _savedPostIds.remove(postId); } else { _savedPostIds.add(postId); } });
+    setState(() {
+      if (isSaved) {
+        _savedPostIds.remove(postId);
+      } else {
+        _savedPostIds.add(postId);
+      }
+    });
     if (isSaved) {
-      await _supabase.from('saved_posts').delete().eq('user_id', _currentUserId!).eq('post_id', postId);
+      await _supabase
+          .from('saved_posts')
+          .delete()
+          .eq('user_id', _currentUserId!)
+          .eq('post_id', postId);
     } else {
-      await _supabase.from('saved_posts').insert({'user_id': _currentUserId!, 'post_id': postId});
+      await _supabase
+          .from('saved_posts')
+          .insert({'user_id': _currentUserId!, 'post_id': postId});
     }
   }
 
-  Future<void> _sendDiamondGift(Map<String, dynamic> post, int diamondCount, double usdAmount) async {
-    if (_isGuest || _currentUserEmail == null) { _showAccountRequiredDialog('send Diamonds'); return; }
+  Future<void> _sendDiamondGift(
+      Map<String, dynamic> post, int diamondCount, double usdAmount) async {
+    if (_isGuest || _currentUserEmail == null) {
+      _showAccountRequiredDialog('send Diamonds');
+      return;
+    }
     final receiverEmail = (post['author_email'] ?? '').toString();
-    if (receiverEmail == _currentUserEmail) { _showSnack('You cannot gift Diamonds to your own post.', isError: true); return; }
+    if (receiverEmail == _currentUserEmail) {
+      _showSnack('You cannot gift Diamonds to your own post.', isError: true);
+      return;
+    }
     try {
-      final walletRes = await _supabase.from('wallets').select().eq('user_email', _currentUserEmail!).maybeSingle();
-      final senderBalance = double.tryParse((walletRes?['balance'] ?? 0).toString()) ?? 0.0;
-      if (senderBalance < usdAmount) { _showSnack('Insufficient balance.', isError: true); return; }
+      final walletRes = await _supabase
+          .from('wallets')
+          .select()
+          .eq('user_email', _currentUserEmail!)
+          .maybeSingle();
+      final senderBalance =
+          double.tryParse((walletRes?['balance'] ?? 0).toString()) ?? 0.0;
+      if (senderBalance < usdAmount) {
+        _showSnack('Insufficient balance.', isError: true);
+        return;
+      }
       final postId = post['id'].toString();
-      final updatedDiamonds = ((double.tryParse((post['diamonds_count'] ?? 0).toString()) ?? 0).toInt()) + diamondCount;
+      final updatedDiamonds =
+          ((double.tryParse(post['diamonds_count']?.toString() ?? '0') ?? 0)
+                  .toInt()) +
+              diamondCount;
       final creatorShare = double.parse((usdAmount * 0.50).toStringAsFixed(2));
       final ownerShare = double.parse((usdAmount * 0.50).toStringAsFixed(2));
+
       setState(() => post['diamonds_count'] = updatedDiamonds);
-      await _supabase.from('wallets').update({'balance': double.parse((senderBalance - usdAmount).toStringAsFixed(2))}).eq('user_email', _currentUserEmail!);
+      await _supabase.from('wallets').update({
+        'balance': double.parse((senderBalance - usdAmount).toStringAsFixed(2))
+      }).eq('user_email', _currentUserEmail!);
+
       if (receiverEmail.isNotEmpty) {
-        final recWallet = await _supabase.from('wallets').select().eq('user_email', receiverEmail).maybeSingle();
+        final recWallet = await _supabase
+            .from('wallets')
+            .select()
+            .eq('user_email', receiverEmail)
+            .maybeSingle();
         if (recWallet == null) {
-          await _supabase.from('wallets').insert({'user_email': receiverEmail, 'balance': 0.00, 'earned_diamonds': creatorShare});
+          await _supabase.from('wallets').insert({
+            'user_email': receiverEmail,
+            'balance': 0.00,
+            'earned_diamonds': creatorShare,
+          });
         } else {
-          final recEarned = double.tryParse(recWallet['earned_diamonds'].toString()) ?? 0.0;
-          await _supabase.from('wallets').update({'earned_diamonds': double.parse((recEarned + creatorShare).toStringAsFixed(2))}).eq('user_email', receiverEmail);
+          final recEarned =
+              double.tryParse(recWallet['earned_diamonds']?.toString() ?? '0') ??
+                  0.0;
+          await _supabase.from('wallets').update({
+            'earned_diamonds':
+                double.parse((recEarned + creatorShare).toStringAsFixed(2))
+          }).eq('user_email', receiverEmail);
         }
       }
-      final ownerRes = await _supabase.from('owner_revenue').select().eq('id', 1).maybeSingle();
-      final prevOwnerTotal = double.tryParse((ownerRes?['total_earned'] ?? 0).toString()) ?? 0.0;
-      await _supabase.from('owner_revenue').upsert({'id': 1, 'total_earned': double.parse((prevOwnerTotal + ownerShare).toStringAsFixed(2))});
-      await _supabase.from('diamond_gifts').insert({'post_id': postId, 'sender_email': _currentUserEmail!, 'receiver_email': receiverEmail, 'amount': usdAmount, 'creator_share': creatorShare, 'owner_commission': ownerShare});
-      await _supabase.from('posts').update({'diamonds_count': updatedDiamonds}).eq('id', postId);
+
+      final ownerRes = await _supabase
+          .from('owner_revenue')
+          .select()
+          .eq('id', 1)
+          .maybeSingle();
+      final prevOwnerTotal =
+          double.tryParse(ownerRes?['total_earned']?.toString() ?? '0') ?? 0.0;
+      await _supabase.from('owner_revenue').upsert({
+        'id': 1,
+        'total_earned':
+            double.parse((prevOwnerTotal + ownerShare).toStringAsFixed(2))
+      });
+      await _supabase.from('diamond_gifts').insert({
+        'post_id': postId,
+        'sender_email': _currentUserEmail!,
+        'receiver_email': receiverEmail,
+        'diamonds': diamondCount,
+        'amount_usd': usdAmount,
+      });
+      await _supabase
+          .from('posts')
+          .update({'diamonds_count': updatedDiamonds}).eq('id', postId);
       _showSnack('Sent $diamondCount Green Diamonds!');
     } catch (e) {
       _showSnack('Gift failed: $e', isError: true);
@@ -199,12 +349,21 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: Colors.white,
         elevation: 0.5,
         iconTheme: const IconThemeData(color: Colors.black87),
-        title: const Text('nb tok', style: TextStyle(color: Color(0xFF1877F2), fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: -0.8)),
+        title: const Text(
+          'nb tok',
+          style: TextStyle(
+            color: Color(0xFF1877F2),
+            fontSize: 26,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
         actions: [
           PopupMenuButton<String>(
             offset: const Offset(0, 44),
             color: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
             onSelected: (val) async {
               if (_isGuest && val != 'live') {
                 _showAccountRequiredDialog('create content');
@@ -213,22 +372,76 @@ class _HomeScreenState extends State<HomeScreen> {
               if (val == 'live') {
                 _showGoLiveComingSoonDialog();
               } else if (val == 'post') {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatePostScreen()));
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+                );
                 _loadAllData();
               } else {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => StudioScreen(initialMode: val)));
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => StudioScreen(initialMode: val),
+                  ),
+                );
                 _loadAllData();
               }
             },
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'post', child: ListTile(dense: true, leading: Icon(Icons.edit_square, color: Colors.black87), title: Text('Post', style: TextStyle(fontWeight: FontWeight.w600)))),
-              PopupMenuItem(value: 'story', child: ListTile(dense: true, leading: Icon(Icons.auto_stories, color: Colors.blue), title: Text('Story', style: TextStyle(fontWeight: FontWeight.w600)))),
-              PopupMenuItem(value: 'reel', child: ListTile(dense: true, leading: Icon(Icons.movie_creation_outlined, color: Colors.pink), title: Text('Reel', style: TextStyle(fontWeight: FontWeight.w600)))),
-              PopupMenuItem(value: 'video', child: ListTile(dense: true, leading: Icon(Icons.video_library_outlined, color: Colors.green), title: Text('Video', style: TextStyle(fontWeight: FontWeight.w600)))),
-              PopupMenuItem(value: 'note', child: ListTile(dense: true, leading: Icon(Icons.chat_bubble_outline, color: Colors.orange), title: Text('Note', style: TextStyle(fontWeight: FontWeight.w600)))),
-              PopupMenuItem(value: 'live', child: ListTile(dense: true, leading: Icon(Icons.sensors, color: Colors.red), title: Text('Live', style: TextStyle(fontWeight: FontWeight.w600)))),
+              PopupMenuItem(
+                value: 'post',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.edit_square, color: Colors.green),
+                  title: Text('Post'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'story',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.auto_stories, color: Colors.blue),
+                  title: Text('Story'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'reel',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.movie_creation_outlined, color: Colors.purple),
+                  title: Text('Reel'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'video',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.video_library_outlined, color: Colors.orange),
+                  title: Text('Video'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'note',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.chat_bubble_outline, color: Colors.teal),
+                  title: Text('Note'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'live',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.sensors, color: Colors.red),
+                  title: Text('Live'),
+                ),
+              ),
             ],
-            child: CircleAvatar(radius: 18, backgroundColor: Colors.grey.shade200, child: const Icon(Icons.add, color: Colors.black87, size: 22)),
+            child: CircleAvatar(
+              radius: 18,
+              backgroundColor: Colors.grey.shade200,
+              child: const Icon(Icons.add, color: Colors.black87, size: 22),
+            ),
           ),
           const SizedBox(width: 8),
           _roundTopIcon(Icons.search, () {
@@ -236,7 +449,10 @@ class _HomeScreenState extends State<HomeScreen> {
               _showAccountRequiredDialog('search people');
               return;
             }
-            Navigator.push(context, MaterialPageRoute(builder: (_) => const SocialSearchScreen()));
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SocialSearchScreen()),
+            );
           }),
           const SizedBox(width: 8),
           _roundTopIcon(Icons.chat_bubble, () {
@@ -244,7 +460,10 @@ class _HomeScreenState extends State<HomeScreen> {
               _showAccountRequiredDialog('use Messenger');
               return;
             }
-            Navigator.push(context, MaterialPageRoute(builder: (_) => const MessengerInboxScreen()));
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const MessengerInboxScreen()),
+            );
           }),
           const SizedBox(width: 10),
         ],
@@ -276,7 +495,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
-      child: CircleAvatar(radius: 18, backgroundColor: Colors.grey.shade200, child: Icon(icon, color: Colors.black87, size: 20)),
+      child: CircleAvatar(
+        radius: 18,
+        backgroundColor: Colors.grey.shade200,
+            ),
     );
   }
 
@@ -285,7 +507,16 @@ class _HomeScreenState extends State<HomeScreen> {
       child: SafeArea(
         child: Column(
           children: [
-            const ListTile(title: Text('NB Tok Menu', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF1877F2)))),
+            const ListTile(
+              title: Text(
+                'NB Tok Menu',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1877F2),
+                ),
+              ),
+            ),
             const Divider(),
             ListTile(
               leading: const Icon(Icons.bookmark, color: Colors.blue),
@@ -300,13 +531,20 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
             ListTile(
-              leading: Icon(_isGuest ? Icons.login : Icons.logout, color: Colors.red),
+              leading: Icon(
+                _isGuest ? Icons.login : Icons.logout,
+                color: Colors.red,
+              ),
               title: Text(_isGuest ? 'Log In / Create Account' : 'Log Out'),
               onTap: () async {
                 Navigator.pop(context);
                 if (!_isGuest) await _supabase.auth.signOut();
                 if (mounted) {
-                  Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const AuthScreen()), (_) => false);
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AuthScreen()),
+                    (_) => false,
+                  );
                 }
               },
             ),
@@ -324,20 +562,35 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildFeedBody() {
-    final visiblePosts = _posts.where((p) => !_hiddenPostIds.contains(p['id'].toString()) && !_blockedEmails.contains((p['author_email'] ?? '').toString())).toList();
+    final visiblePosts = _posts.where((p) {
+      final pid = p['id'].toString();
+      final email = (p['author_email'] ?? '').toString();
+      return !_hiddenPostIds.contains(pid) && !_blockedEmails.contains(email);
+    }).toList();
+
     return _isLoading
         ? const Center(child: CircularProgressIndicator())
         : RefreshIndicator(
             onRefresh: _loadAllData,
             child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
               cacheExtent: 1000,
               children: [
                 _buildQuickCreateCard(),
                 _buildStoriesRow(),
                 if (_suggestedUsers.isNotEmpty) _buildPeopleYouMayKnowSection(),
                 if (visiblePosts.isEmpty)
-                  const Padding(padding: EdgeInsets.all(40), child: Center(child: Text('No posts yet. Tap + above to share!')))
+                  const Padding(
+                    padding: EdgeInsets.all(40),
+                    child: Center(
+                      child: Text(
+                        'No posts yet. Tap + above to share!',
+                        style: TextStyle(color: Colors.black54),
+                      ),
+                    ),
+                  )
                 else
                   ...visiblePosts.map((post) => _buildPostCard(post)),
               ],
@@ -351,7 +604,10 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.all(12),
       child: Row(
         children: [
-          const CircleAvatar(backgroundColor: Color(0xFF1877F2), child: Icon(Icons.person, color: Colors.white)),
+          const CircleAvatar(
+            backgroundColor: Color(0xFF1877F2),
+            child: Icon(Icons.person, color: Colors.white),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: InkWell(
@@ -360,24 +616,38 @@ class _HomeScreenState extends State<HomeScreen> {
                   _showAccountRequiredDialog('create a post');
                   return;
                 }
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatePostScreen()));
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+                );
                 _loadAllData();
               },
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(24)),
-                child: const Text("What's on your mind?", style: TextStyle(color: Colors.black87)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: const Text(
+                  "What's on your mind?",
+                  style: TextStyle(color: Colors.black87),
+                ),
               ),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.photo_library, color: Colors.green, size: 28),
+            icon:
+                const Icon(Icons.photo_library, color: Colors.green, size: 28),
             onPressed: () async {
               if (_isGuest) {
                 _showAccountRequiredDialog('upload photos');
                 return;
               }
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatePostScreen()));
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+              );
               _loadAllData();
             },
           ),
@@ -385,9 +655,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
   Widget _buildStoriesRow() {
-    final sortedStories = [..._stories]..sort((a, b) => (_viewedStoryIds.contains(a['id'].toString()) ? 1 : 0).compareTo(_viewedStoryIds.contains(b['id'].toString()) ? 1 : 0));
+    final sortedStories = [..._stories]..sort((a, b) =>
+        (_viewedStoryIds.contains(a['id'].toString()) ? 1 : 0)
+            .compareTo(_viewedStoryIds.contains(b['id'].toString()) ? 1 : 0));
     return Column(
       children: [
         if (_activeDraft != null)
@@ -399,11 +670,22 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 const Icon(Icons.edit_note, color: Color(0xFF1877F2)),
                 const SizedBox(width: 8),
-                const Expanded(child: Text('You have an unfinished draft', style: TextStyle(fontWeight: FontWeight.w600))),
+                const Expanded(
+                  child: Text(
+                    'You have an unfinished draft',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
                 TextButton(
                   onPressed: () async {
-                    final mode = (_activeDraft?['mode'] ?? 'story').toString();
-                    await Navigator.push(context, MaterialPageRoute(builder: (_) => StudioScreen(initialMode: mode)));
+                    final mode =
+                        (_activeDraft?['mode'] ?? 'story').toString();
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => StudioScreen(initialMode: mode),
+                      ),
+                    );
                     _loadAllData();
                   },
                   child: const Text('Continue'),
@@ -430,7 +712,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     await Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => const StudioScreen(initialMode: 'story'),
+                        builder: (_) =>
+                            const StudioScreen(initialMode: 'story'),
                       ),
                     );
                     _loadAllData();
@@ -465,7 +748,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               }
               final story = sortedStories[index - 1];
-              final storyId = story['id'].toString();
+              final String storyId = story['id'].toString();
               final bool isSeen = _viewedStoryIds.contains(storyId);
               final String mediaUrl = (story['media_url'] ?? '').toString();
               return InkWell(
@@ -618,12 +901,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               },
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildPostCard(Map<String, dynamic> post) {
     final postId = post['id'].toString();
     final isLiked = _likedPostIds.contains(postId);
@@ -686,7 +963,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   size: 16,
                   color: Color(0xFF1877F2),
                 ),
-                label: Text(musicTitle, style: const TextStyle(fontSize: 12)),
+                label: Text(
+                  musicTitle,
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
             ),
           const SizedBox(height: 8),
@@ -782,7 +1062,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         : Colors.grey.shade700,
                   ),
                 ),
-                            InkWell(
+              ),
+              InkWell(
                 onTap: () {
                   if (_isGuest) {
                     _showAccountRequiredDialog('send Diamonds');
@@ -800,12 +1081,22 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   );
                 },
-                child: const SparklingDiamondButton(),
-              ),
-
-                    ),
-                  );
-                },
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.diamond, color: Colors.green, size: 20),
+                      SizedBox(width: 4),
+                      Text(
+                        'Gift',
+                        style: TextStyle(
+                          color: Colors.green,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
@@ -840,8 +1131,10 @@ class _RotatingStoryRingState extends State<_RotatingStoryRing>
   @override
   void initState() {
     super.initState();
-    _ctrl =
-        AnimationController(vsync: this, duration: const Duration(seconds: 4));
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 4),
+    );
     if (!widget.isSeen) _ctrl.repeat();
   }
 
