@@ -130,13 +130,74 @@ class _HomeScreenState extends State<HomeScreen> {
                 MaterialPageRoute(builder: (_) => const SocialSearchScreen()),
               );
             },
-            icon: const CircleAvatar(
+                        icon: const CircleAvatar(
               radius: 18,
               backgroundColor: Color(0xFFE4E6EB),
               child: Icon(Icons.search, color: Colors.black87, size: 20),
             ),
           ),
+          IconButton(
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  title: const Row(
+                    children: [
+                      Icon(Icons.bolt_rounded,
+                          color: Color(0xFF0084FF), size: 26),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'NB Tok Messenger',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  content: const Text(
+                    'Direct messaging and live chat are coming soon! Stay connected with your friends and followers in the next update.',
+                    style: TextStyle(fontSize: 14.5, height: 1.4),
+                  ),
+                  actions: [
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1877F2),
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Got it'),
+                    ),
+                  ],
+                ),
+              );
+            },
+            icon: Container(
+              width: 36,
+              height: 36,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [Color(0xFF00B2FF), Color(0xFF006AFF)],
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                ),
+              ),
+              child: const Icon(
+                Icons.bolt_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+            ),
+          ),
           const SizedBox(width: 6),
+
+      
         ],
       ),
       body: _currentTab == 0 ? _buildFeed() : const ProfileScreen(),
