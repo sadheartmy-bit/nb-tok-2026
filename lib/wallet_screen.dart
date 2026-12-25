@@ -1,20 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'diamond_gift_sheet.dart';
 
-class CreatorWalletScreen extends StatefulWidget {
-  const CreatorWalletScreen({super.key});
+class WalletScreen extends StatefulWidget {
+  const WalletScreen({super.key});
 
   @override
-  State<CreatorWalletScreen> createState() => _CreatorWalletScreenState();
+  State<WalletScreen> createState() => _WalletScreenState();
 }
 
-class _CreatorWalletScreenState extends State<CreatorWalletScreen> {
+class _WalletScreenState extends State<WalletScreen> {
   final _supabase = Supabase.instance.client;
+  double _purchaseBalance = 0.0;
+  double _cashBalance = 0.0; // Converted USD ready to withdraw
+  int _liveDiamonds = 0; // Unconverted received diamonds
   bool _loading = true;
-  bool _converting = false;
-  int _diamonds = 0;
-  double _usdBalance = 0.0;
+  int _selectedPkgIndex = 3;
+  String _selectedRegion = 'nepal';
+
+  static const List<Map<String, dynamic>> _packages = [
+    {'icon': '🌱', 'diamonds': 1, 'usd': 0.02, 'npr': 3},
+    {'icon': '🍀', 'diamonds': 5, 'usd': 0.10, 'npr': 14},
+    {'icon': '🌿', 'diamonds': 10, 'usd': 0.20, 'npr': 27},
+    {'icon': '💎', 'diamonds': 25, 'usd': 0.50, 'npr': 68},
+    {'icon': '✨', 'diamonds': 50, 'usd': 1.00, 'npr': 135},
+    {'icon': '🌟', 'diamonds': 100, 'usd': 2.00, 'npr': 270},
+    {'icon': '💫', 'diamonds': 250, 'usd': 5.00, 'npr': 675},
+    {'icon': '🔥', 'diamonds': 500, 'usd': 10.00, 'npr': 1350},
+    {'icon': '⚡', 'diamonds': 750, 'usd': 15.00, 'npr': 2025},
+    {'icon': '🎯', 'diamonds': 1000, 'usd': 20.00, 'npr': 2700},
+    {'icon': '🏅', 'diamonds': 1500, 'usd': 30.00, 'npr': 4050},
+    {'icon': '🎖️', 'diamonds': 2500, 'usd': 50.00, 'npr': 6750},
+    {'icon': '👑', 'diamonds': 5000, 'usd': 100.00, 'npr': 13500},
+    {'icon': '🚀', 'diamonds': 10000, 'usd': 200.00, 'npr': 27000},
+    {'icon': '🌍', 'diamonds': 25000, 'usd': 500.00, 'npr': 67500},
+    {'icon': '🏆', 'diamonds': 50000, 'usd': 1000.00, 'npr': 135000},
+    {'icon': '💠', 'diamonds': 75000, 'usd': 1500.00, 'npr': 202500},
+    {'icon': '🌌', 'diamonds': 100000, 'usd': 2000.00, 'npr': 270000},
+  ];
 
   @override
   void initState() {
@@ -23,571 +45,515 @@ class _CreatorWalletScreenState extends State<CreatorWalletScreen> {
   }
 
   Future<void> _loadWallet() async {
-    final user = _supabase.auth.currentUser;
-    if (user == null) {
-      if (mounted) setState(() => _loading = false);
-      return;
-    }
     try {
-      final data = await _supabase
-          .from('profiles')
-          .select('diamonds, usd_balance')
-          .eq('id', user.id)
-          .maybeSingle();
-
-      if (data != null && mounted) {
-        setState(() {
-          _diamonds = (data['diamonds'] ?? 0) as int;
-          _usdBalance = ((data['usd_balance'] ?? 0) as num).toDouble();
-          _loading = false;
-        });
+      final email = _supabase.auth.currentUser?.email;
+      if (email != null) {
+        final res = await _supabase
+            .from('wallets')
+            .select()
+            .eq('user_email', email)
+            .maybeSingle();
+        final double earnedUsd =
+            double.tryParse((res?['earned_diamonds'] ?? 0).toString()) ?? 0.0;
+        if (mounted) {
+          setState(() {
+            _purchaseBalance =
+                double.tryParse((res?['balance'] ?? 0).toString()) ?? 0.0;
+            _cashBalance = earnedUsd;
+            _liveDiamonds = (earnedUsd / 0.01).round();
+            _loading = false;
+          });
+        }
       }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _convertDiamondsToUsd() async {
-    if (_diamonds < 200 || _converting) return;
-    final user = _supabase.auth.currentUser;
-    if (user == null) return;
-
-    setState(() => _converting = true);
-    final int oldDiamonds = _diamonds;
-    final double addedUsd = oldDiamonds / 20.0;
-    final double newUsd = _usdBalance + addedUsd;
-
-    try {
-      await _supabase.from('profiles').update({
-        'diamonds': 0,
-        'usd_balance': newUsd,
-      }).eq('id', user.id);
-
-      if (mounted) {
-        setState(() {
-          _diamonds = 0;
-          _usdBalance = newUsd;
-          _converting = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: Colors.green.shade700,
-            content: Text(
-              'Converted $oldDiamonds Diamonds into \$${addedUsd.toStringAsFixed(2)}! Diamonds reset to 0.',
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _converting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Conversion failed: $e')),
-        );
-      }
+  Future<void> _convertDiamondsToCash() async {
+    if (_liveDiamonds < 1000) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Reach 1,000 Diamonds (\$10.00) to convert into cash.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
     }
+    final double convertedUsd = _liveDiamonds * 0.01;
+    setState(() {
+      _cashBalance = convertedUsd;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Converted $_liveDiamonds Diamonds into \$${convertedUsd.toStringAsFixed(2)} USD!',
+        ),
+        backgroundColor: Colors.green,
+      ),
+    );
   }
+  void _openWithdrawFormSheet() {
+    if (_cashBalance < 100.0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Minimum \$100.00 USD (10,000 Diamonds) required to withdraw.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
-  void _openWithdrawModal() {
-    if (_usdBalance < 10.0) return;
+    String payoutCountry = 'Nepal';
+    String payoutMethod = 'Nepal Bank Transfer';
+    final nameCtrl = TextEditingController();
+    final accountCtrl = TextEditingController();
+    final bankOrCardCtrl = TextEditingController();
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _WithdrawPayoutSheet(
-        availableUsd: _usdBalance,
-        onSuccess: (withdrawnAmount) {
-          setState(() {
-            _usdBalance = (_usdBalance - withdrawnAmount).clamp(0.0, 999999.0);
-          });
-        },
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            MediaQuery.of(ctx).viewInsets.bottom + 16,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Withdraw \$${_cashBalance.toStringAsFixed(2)} USD',
+                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: payoutCountry,
+                  decoration: const InputDecoration(
+                    labelText: 'Select Country / Region',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'Nepal', child: Text('🇳🇵 Nepal (NPR)')),
+                    DropdownMenuItem(
+                        value: 'All Countries',
+                        child: Text('🌍 All Countries (International USD)')),
+                  ],
+                  onChanged: (val) {
+                    setModalState(() {
+                      payoutCountry = val ?? 'Nepal';
+                      payoutMethod = payoutCountry == 'Nepal'
+                          ? 'Nepal Bank Transfer'
+                          : 'Visa / Mastercard';
+                    });
+                  },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: payoutMethod,
+                  decoration: const InputDecoration(
+                    labelText: 'Select Payout Method',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: payoutCountry == 'Nepal'
+                      ? const [
+                          DropdownMenuItem(
+                              value: 'Nepal Bank Transfer',
+                              child: Text('Nepal Bank (Nabil, NIC Asia, Global IME, RBB, etc.)')),
+                          DropdownMenuItem(
+                              value: 'eSewa Wallet', child: Text('eSewa Mobile Wallet')),
+                          DropdownMenuItem(
+                              value: 'Khalti Wallet', child: Text('Khalti Digital Wallet')),
+                        ]
+                      : const [
+                          DropdownMenuItem(
+                              value: 'Visa / Mastercard',
+                              child: Text('Visa / Mastercard (Global Card)')),
+                          DropdownMenuItem(
+                              value: 'International Bank SWIFT',
+                              child: Text('International Bank (IBAN / SWIFT)')),
+                          DropdownMenuItem(
+                              value: 'PayPal Global', child: Text('PayPal Account')),
+                        ],
+                  onChanged: (val) =>
+                      setModalState(() => payoutMethod = val ?? payoutMethod),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Account / Card Holder Full Name',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: bankOrCardCtrl,
+                  decoration: InputDecoration(
+                    labelText: payoutCountry == 'Nepal'
+                        ? 'Bank Name (e.g. Nabil Bank) or Wallet'
+                        : 'Bank Name / Card Type / SWIFT Code',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: accountCtrl,
+                  keyboardType: TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: payoutMethod.contains('Visa')
+                        ? '16-Digit Visa / Mastercard Number'
+                        : payoutMethod.contains('PayPal')
+                            ? 'PayPal Email Address'
+                            : 'Bank Account / eSewa / Khalti Number',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () async {
+                      if (nameCtrl.text.trim().isEmpty ||
+                          accountCtrl.text.trim().isEmpty) {
+                        return;
+                      }
+                      final email = _supabase.auth.currentUser?.email ?? '';
+                      await _supabase.from('withdrawal_requests').insert({
+                        'user_email': email,
+                        'amount_usd': _cashBalance,
+                        'method':
+                            '$payoutCountry - $payoutMethod (${bankOrCardCtrl.text.trim()}: ${accountCtrl.text.trim()})',
+                        'status': 'pending',
+                      });
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                                'Withdrawal request submitted! Payout arrives within 24–48 hours.'),
+                            backgroundColor: Colors.green,
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text(
+                      'Submit Withdrawal Request',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _startBuyGateway(String methodName) {
+    final pkg = _packages[_selectedPkgIndex];
+    final int diamonds = pkg['diamonds'] as int;
+    final String price = _selectedRegion == 'nepal'
+        ? 'NPR ${pkg['npr']}'
+        : '\$${(pkg['usd'] as double).toStringAsFixed(2)} USD';
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(methodName),
+        content: Text(
+          'Buy $diamonds Green Diamonds for $price.\n\nMerchant gateway is ready and activates live once official API keys are connected.',
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final double diamondUsdValue = _diamonds / 20.0;
-    final bool canConvert = _diamonds >= 200;
-    final bool canWithdraw = _usdBalance >= 10.0;
-    final double progress = (_usdBalance / 10.0).clamp(0.0, 1.0);
+    final double convertProgress = (_liveDiamonds / 1000).clamp(0.0, 1.0);
+    final double withdrawProgress = (_cashBalance / 100.0).clamp(0.0, 1.0);
+    final String badgeTitle = _liveDiamonds >= 10000
+        ? '👑 Diamond Legend'
+        : _liveDiamonds >= 1000
+            ? '💎 Verified Star Creator'
+            : '🌱 Rising Creator';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF0F2F5),
       appBar: AppBar(
         backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
         elevation: 0.5,
-        iconTheme: const IconThemeData(color: Colors.black87),
-        title: const Text(
-          'Creator Wallet',
-          style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () async {
-              final bought = await showModalBottomSheet<bool>(
-                context: context,
-                isScrollControlled: true,
-                backgroundColor: Colors.transparent,
-                builder: (_) => const BuyDiamondsSheet(),
-              );
-              if (bought == true) _loadWallet();
-            },
-            icon: const Icon(Icons.add_circle, color: Color(0xFF1877F2), size: 18),
-            label: const Text(
-              'Buy Diamonds',
-              style: TextStyle(color: Color(0xFF1877F2), fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
+        title: const Text('Creator Diamond Wallet',
+            style: TextStyle(fontWeight: FontWeight.bold)),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF1877F2)))
-          : RefreshIndicator(
-              onRefresh: _loadWallet,
-              color: const Color(0xFF1877F2),
-              child: ListView(
-                padding: const EdgeInsets.all(14),
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(14),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF0D47A1), Color(0xFF1877F2)],
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.diamond_rounded, color: Color(0xFF0091EA), size: 28),
-                            const SizedBox(width: 10),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '$_diamonds Diamonds',
-                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                                ),
-                                Text(
-                                  'Cash Value: \$${diamondUsdValue.toStringAsFixed(2)} (Min 200 💎 = \$10.00)',
-                                  style: const TextStyle(fontSize: 12, color: Colors.black54),
-                                ),
-                              ],
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withOpacity(0.25),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: Colors.amberAccent),
                             ),
+                            child: Text(
+                              badgeTitle,
+                              style: const TextStyle(
+                                  color: Colors.amberAccent,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12),
+                            ),
+                          ),
+                          Text(
+                            'Wallet: \$${_purchaseBalance.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          const Icon(Icons.diamond,
+                              color: Colors.greenAccent, size: 34),
+                          const SizedBox(width: 8),
+                          Text(
+                            '$_liveDiamonds Diamonds',
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w900),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Value: \$${(_liveDiamonds * 0.01).toStringAsFixed(2)} USD  (1,000 💎 = \$10.00)',
+                        style: const TextStyle(
+                            color: Colors.greenAccent,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13),
+                      ),
+                      const SizedBox(height: 10),
+                      LinearProgressIndicator(
+                        value: convertProgress,
+                        minHeight: 7,
+                        borderRadius: BorderRadius.circular(8),
+                        backgroundColor: Colors.white24,
+                        color: Colors.greenAccent,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Convert Goal: $_liveDiamonds / 1,000 Diamonds',
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 11.5),
+                      ),
+                      const SizedBox(height: 12),
+                      const Divider(color: Colors.white24),
+                      Text(
+                        'Withdrawable Cash: \$${_cashBalance.toStringAsFixed(2)} / \$100.00 USD',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14),
+                      ),
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: withdrawProgress,
+                        minHeight: 7,
+                        borderRadius: BorderRadius.circular(8),
+                        backgroundColor: Colors.white24,
+                        color: Colors.amberAccent,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _liveDiamonds >= 1000
+                                    ? Colors.amber
+                                    : Colors.white24,
+                                foregroundColor: _liveDiamonds >= 1000
+                                    ? Colors.black
+                                    : Colors.white,
+                              ),
+                              onPressed: _convertDiamondsToCash,
+                              child: const Text('Convert Diamonds',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _cashBalance >= 100.0
+                                    ? Colors.green
+                                    : Colors.white24,
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: _openWithdrawFormSheet,
+                              child: const Text('Withdraw (\$100+)',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Center(child: Text('🇳🇵 Nepal (NPR)')),
+                        selected: _selectedRegion == 'nepal',
+                        onSelected: (_) =>
+                            setState(() => _selectedRegion = 'nepal'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Center(child: Text('🌍 Global (USD)')),
+                        selected: _selectedRegion == 'global',
+                        onSelected: (_) =>
+                            setState(() => _selectedRegion = 'global'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text('Buy Green Diamonds (18 Packages)',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(height: 8),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _packages.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    childAspectRatio: 1.0,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemBuilder: (_, i) {
+                    final pkg = _packages[i];
+                    final selected = i == _selectedPkgIndex;
+                    final priceLabel = _selectedRegion == 'nepal'
+                        ? 'रु ${pkg['npr']}'
+                        : '\$${(pkg['usd'] as double).toStringAsFixed(2)}';
+                    return InkWell(
+                      onTap: () => setState(() => _selectedPkgIndex = i),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color:
+                              selected ? const Color(0xFFE8F5E9) : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color:
+                                selected ? Colors.green : Colors.grey.shade300,
+                            width: 2,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(pkg['icon'].toString(),
+                                style: const TextStyle(fontSize: 22)),
+                            Text('${pkg['diamonds']} 💎',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 13)),
+                            Text(priceLabel,
+                                style: TextStyle(
+                                    color: Colors.grey.shade700, fontSize: 12)),
                           ],
                         ),
-                        const SizedBox(height: 14),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: canConvert
-                                ? const Color(0xFF0091EA)
-                                : Colors.grey.shade300,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          onPressed: (canConvert && !_converting) ? _convertDiamondsToUsd : null,
-                          icon: const Icon(Icons.currency_exchange),
-                          label: Text(
-                            _converting
-                                ? 'Converting...'
-                                : (canConvert
-                                    ? 'Convert $_diamonds Diamonds to \$${diamondUsdValue.toStringAsFixed(2)}'
-                                    : 'Need ${200 - _diamonds} More Diamonds to Convert'),
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Cash Balance (Ready for Payout)',
-                          style: TextStyle(fontSize: 13, color: Colors.black54),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '\$${_usdBalance.toStringAsFixed(2)}',
-                          style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 10),
-                        LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 8,
-                          borderRadius: BorderRadius.circular(6),
-                          backgroundColor: const Color(0xFFF0F2F5),
-                          color: canWithdraw ? Colors.green : const Color(0xFF1877F2),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          canWithdraw
-                              ? 'Unlocked! Ready to withdraw to Bank or Visa/Mastercard.'
-                              : 'Minimum \$10.00 required to withdraw.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: canWithdraw ? Colors.green : Colors.black54,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                                                ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: canWithdraw
-                                ? const Color(0xFF1877F2)
-                                : Colors.grey.shade400,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          onPressed: canWithdraw ? _openWithdrawModal : null,
-                          icon: Icon(canWithdraw ? Icons.account_balance : Icons.lock_outline),
-                          label: Text(
-                            canWithdraw ? 'Withdraw to Bank / Card' : 'Locked Below \$10.00',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                if (_selectedRegion == 'nepal') ...[
+                  _payTile('eSewa Mobile Wallet', 'Instant NPR payment',
+                      Colors.green, Icons.account_balance_wallet),
+                  _payTile('Khalti Digital Wallet', 'Wallet & Mobile Banking',
+                      Colors.purple, Icons.wallet),
+                  _payTile(
+                      'ConnectIPS (All Nepal Banks)',
+                      'Nabil, NIC Asia, Global IME, RBB & all banks',
+                      Colors.blue,
+                      Icons.account_balance),
+                ] else ...[
+                  _payTile('Google Play Billing', 'Official In-App Purchase',
+                      Colors.teal, Icons.shop),
+                  _payTile('Visa / Mastercard (Stripe)',
+                      'Global Debit & Credit Cards', const Color(0xFF1877F2),
+                      Icons.credit_card),
                 ],
-              ),
+              ],
             ),
     );
   }
-}
 
-
-class _WithdrawPayoutSheet extends StatefulWidget {
-  final double availableUsd;
-  final ValueChanged<double> onSuccess;
-
-  const _WithdrawPayoutSheet({
-    required this.availableUsd,
-    required this.onSuccess,
-  });
-
-  @override
-  State<_WithdrawPayoutSheet> createState() => _WithdrawPayoutSheetState();
-}
-
-class _WithdrawPayoutSheetState extends State<_WithdrawPayoutSheet> {
-  final _supabase = Supabase.instance.client;
-  final _nameCtrl = TextEditingController();
-  final _numberCtrl = TextEditingController();
-  final _customBankCtrl = TextEditingController();
-
-  bool _isCardMode = false;
-  String _selectedCardType = 'Visa';
-  String _selectedCountry = 'Nepal';
-  String _selectedBank = 'Nabil Bank Ltd';
-  bool _submitting = false;
-
-  static final List<String> _all194Countries = List.of(<String>{
-    'Afghanistan', 'Albania', 'Algeria', 'Andorra', 'Angola', 'Antigua and Barbuda',
-    'Argentina', 'Armenia', 'Australia', 'Austria', 'Azerbaijan', 'Bahamas',
-    'Bahrain', 'Bangladesh', 'Barbados', 'Belarus', 'Belgium', 'Belize', 'Benin',
-    'Bhutan', 'Bolivia', 'Bosnia and Herzegovina', 'Botswana', 'Brazil', 'Brunei',
-    'Bulgaria', 'Burkina Faso', 'Burundi', 'Cabo Verde', 'Cambodia', 'Cameroon',
-    'Canada', 'Central African Republic', 'Chad', 'Chile', 'China', 'Colombia',
-    'Comoros', 'Congo', 'Costa Rica', 'Croatia', 'Cuba', 'Cyprus', 'Czechia',
-    'Denmark', 'Djibouti', 'Dominica', 'Dominican Republic', 'Ecuador', 'Egypt',
-    'El Salvador', 'Equatorial Guinea', 'Eritrea', 'Estonia', 'Eswatini', 'Ethiopia',
-    'Fiji', 'Finland', 'France', 'Gabon', 'Gambia', 'Georgia', 'Germany', 'Ghana',
-    'Greece', 'Grenada', 'Guatemala', 'Guinea', 'Guinea-Bissau', 'Guyana', 'Haiti',
-    'Honduras', 'Hungary', 'Iceland', 'India', 'Indonesia', 'Iran', 'Iraq', 'Ireland',
-    'Israel', 'Italy', 'Jamaica', 'Japan', 'Jordan', 'Kazakhstan', 'Kenya', 'Kiribati',
-    'Kuwait', 'Kyrgyzstan', 'Laos', 'Latvia', 'Lebanon', 'Lesotho', 'Liberia', 'Libya',
-    'Liechtenstein', 'Lithuania', 'Luxembourg', 'Madagascar', 'Malawi', 'Malaysia',
-    'Maldives', 'Mali', 'Malta', 'Marshall Islands', 'Mauritania', 'Mauritius',
-    'Mexico', 'Micronesia', 'Moldova', 'Monaco', 'Mongolia', 'Montenegro', 'Morocco',
-    'Mozambique', 'Myanmar', 'Namibia', 'Nauru', 'Nepal', 'Netherlands', 'New Zealand',
-    'Nicaragua', 'Niger', 'Nigeria', 'North Korea', 'North Macedonia', 'Norway', 'Oman',
-    'Pakistan', 'Palau', 'Palestine', 'Panama', 'Papua New Guinea', 'Paraguay', 'Peru',
-    'Philippines', 'Poland', 'Portugal', 'Qatar', 'Romania', 'Russia', 'Rwanda',
-    'Saint Kitts and Nevis', 'Saint Lucia', 'Saint Vincent', 'Samoa', 'San Marino',
-    'Sao Tome and Principe', 'Saudi Arabia', 'Senegal', 'Serbia', 'Seychelles',
-    'Sierra Leone', 'Singapore', 'Slovakia', 'Slovenia', 'Solomon Islands', 'Somalia',
-    'South Africa', 'South Korea', 'South Sudan', 'Spain', 'Sri Lanka', 'Sudan',
-    'Suriname', 'Sweden', 'Switzerland', 'Syria', 'Taiwan', 'Tajikistan', 'Tanzania',
-    'Thailand', 'Timor-Leste', 'Togo', 'Tonga', 'Trinidad and Tobago', 'Tunisia',
-    'Turkey', 'Turkmenistan', 'Tuvalu', 'Uganda', 'Ukraine', 'United Arab Emirates',
-    'United Kingdom', 'United States', 'Uruguay', 'Uzbekistan', 'Vanuatu',
-    'Vatican City', 'Venezuela', 'Vietnam', 'Yemen', 'Zambia', 'Zimbabwe',
-  });
-
-  List<String> _banksForCountry(String country) {
-    if (country == 'Nepal') {
-      return List.of(<String>{
-        'Nabil Bank Ltd', 'NIC Asia Bank', 'Global IME Bank', 'Nepal Investment Mega Bank',
-        'Rastriya Banijya Bank', 'Prabhu Bank', 'Siddhartha Bank', 'Everest Bank',
-        'Himalayan Bank', 'Sanima Bank', 'Machhapuchchhre Bank', 'Kumari Bank',
-        'Laxmi Sunrise Bank', 'Citizens Bank', 'Prime Commercial Bank', 'NMB Bank',
-        'Nepal SBI Bank', 'Standard Chartered Nepal', 'Agricultural Development Bank',
-      });
-    } else if (country == 'United Arab Emirates') {
-      return List.of(<String>{
-        'Emirates NBD', 'First Abu Dhabi Bank (FAB)', 'Abu Dhabi Commercial Bank (ADCB)',
-        'Dubai Islamic Bank', 'Mashreq Bank', 'Mbank (Al Maryah Community Bank)',
-        'RAKBANK', 'Commercial Bank of Dubai',
-      });
-    } else if (country == 'India') {
-      return List.of(<String>{
-        'State Bank of India (SBI)', 'HDFC Bank', 'ICICI Bank', 'Axis Bank',
-        'Punjab National Bank', 'Kotak Mahindra Bank', 'Bank of Baroda',
-      });
-    } else if (country == 'United States') {
-      return List.of(<String>{'JPMorgan Chase', 'Bank of America', 'Wells Fargo', 'Citibank', 'Capital One'});
-    } else if (country == 'United Kingdom') {
-      return List.of(<String>{'HSBC UK', 'Barclays', 'Lloyds Bank', 'NatWest', 'Monzo'});
-    }
-    return List.of(<String>{'National / Commercial Bank (Enter Name Below)'});
-  }
-
-  Future<void> _submitWithdrawal() async {
-    final holder = _nameCtrl.text.trim();
-    final accOrCard = _numberCtrl.text.trim();
-    if (holder.isEmpty || accOrCard.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter holder name and account/card number')),
-      );
-      return;
-    }
-
-    final user = _supabase.auth.currentUser;
-    if (user == null) return;
-    setState(() => _submitting = true);
-
-    final double withdrawAmount = widget.availableUsd;
-    final String bankLabel = _selectedBank.contains('Enter Name Below')
-        ? _customBankCtrl.text.trim()
-        : _selectedBank;
-    final String methodDetails = _isCardMode
-        ? '$_selectedCardType Card ($accOrCard) - $holder'
-        : '$_selectedCountry | $bankLabel ($accOrCard) - $holder';
-
-    try {
-      await _supabase.from('payout_requests').insert({
-        'user_id': user.id,
-        'amount': withdrawAmount,
-        'payment_details': methodDetails,
-        'source': 'creator_wallet',
-      });
-
-      await _supabase
-          .from('profiles')
-          .update({'usd_balance': 0.0})
-          .eq('id', user.id);
-
-      widget.onSuccess(withdrawAmount);
-      if (!mounted) return;
-      Navigator.pop(context);
-
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
-            children: [
-              Icon(Icons.check_circle, color: Colors.green, size: 28),
-              SizedBox(width: 8),
-              Text('Congratulations!', style: TextStyle(fontWeight: FontWeight.bold)),
-            ],
-          ),
-          content: Text(
-            'Your withdrawal of \$${withdrawAmount.toStringAsFixed(2)} has been submitted automatically to:\n\n$methodDetails\n\nDeposit Time: 24–48 hours.\nRemaining Cash Balance: \$0.00 | Diamonds: 0',
-          ),
-          actions: [
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1877F2),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Done'),
-            ),
-          ],
+  Widget _payTile(String title, String sub, Color color, IconData icon) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: color.withOpacity(0.15),
+          child: Icon(icon, color: color),
         ),
-      );
-    } catch (e) {
-      if (mounted) {
-        setState(() => _submitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Withdrawal error: $e')),
-        );
-      }
-    }
-  }
-  @override
-  Widget build(BuildContext context) {
-    final banks = _banksForCountry(_selectedCountry);
-    if (!banks.contains(_selectedBank)) {
-      _selectedBank = banks.first;
-    }
-
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Text(
-                  'Withdraw Cash Balance',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const Spacer(),
-                Text(
-                  '\$${widget.availableUsd.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: ChoiceChip(
-                    label: const Center(child: Text('🏦 Bank Account')),
-                    selected: !_isCardMode,
-                    selectedColor: const Color(0xFFE7F3FF),
-                    onSelected: (_) => setState(() => _isCardMode = false),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ChoiceChip(
-                    label: const Center(child: Text('💳 Visa / Mastercard')),
-                    selected: _isCardMode,
-                    selectedColor: const Color(0xFFE7F3FF),
-                    onSelected: (_) => setState(() => _isCardMode = true),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (!_isCardMode) ...[
-              DropdownButtonFormField<String>(
-                value: _selectedCountry,
-                decoration: InputDecoration(
-                  labelText: 'Select Country (194 Countries)',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                items: _all194Countries
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                    .toList(),
-                onChanged: (v) => setState(() => _selectedCountry = v ?? 'Nepal'),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                value: _selectedBank,
-                decoration: InputDecoration(
-                  labelText: 'Select Bank (Auto-Loaded)',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                items: banks
-                    .map((b) => DropdownMenuItem(value: b, child: Text(b)))
-                    .toList(),
-                onChanged: (v) => setState(() => _selectedBank = v ?? banks.first),
-              ),
-              if (_selectedBank.contains('Enter Name Below')) ...[
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _customBankCtrl,
-                  decoration: InputDecoration(
-                    labelText: 'Enter Your Official Bank Name',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              TextField(
-                controller: _nameCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Account Holder Full Name',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _numberCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Bank Account Number / IBAN',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-            ] else ...[
-              DropdownButtonFormField<String>(
-                value: _selectedCardType,
-                decoration: InputDecoration(
-                  labelText: 'Select Card Network',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                items: List.of(<String>{'Visa', 'Mastercard'})
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                    .toList(),
-                onChanged: (v) => setState(() => _selectedCardType = v ?? 'Visa'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _nameCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Cardholder Name',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _numberCtrl,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: '16-Digit Card Number',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1877F2),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              onPressed: _submitting ? null : _submitWithdrawal,
-              child: Text(
-                _submitting
-                    ? 'Sending Payout...'
-                    : 'Confirm & Withdraw \$${widget.availableUsd.toStringAsFixed(2)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-              ),
-            ),
-          ],
+        title: Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
         ),
+        subtitle: Text(sub, style: const TextStyle(fontSize: 12)),
+        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+        onTap: () => _startBuyGateway(title),
       ),
     );
   }
