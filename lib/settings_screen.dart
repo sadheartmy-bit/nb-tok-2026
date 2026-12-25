@@ -126,7 +126,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'Manage USD earnings, diamonds & payouts',
                       () => Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const CreatorWalletScreen()),
+                    MaterialPageRoute(builder: (_) => const WalletScreen()),
+
                       ),
                     ),
                     const Divider(height: 1),
