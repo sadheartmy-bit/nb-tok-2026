@@ -4,8 +4,9 @@ import 'package:timeago/timeago.dart' as timeago;
 import 'auth_screen.dart';
 import 'create_post_screen.dart';
 import 'comment_screen.dart';
-import 'studio_screen.dart';
 import 'profile_screen.dart';
+import 'create_plus_menu.dart';
+import 'social_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -113,36 +114,29 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle, color: Color(0xFF1877F2), size: 28),
-            onPressed: () async {
-              if (_isGuest) {
-                _requireLogin('create a post');
-                return;
-              }
-              await Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const CreatePostScreen()),
-              );
-              _loadPosts();
-            },
+          CreatePlusMenu(
+            isGuest: _isGuest,
+            onRequireLogin: _requireLogin,
+            onContentCreated: _loadPosts,
           ),
           IconButton(
-            icon: const Icon(Icons.movie_creation, color: Colors.purple, size: 26),
-            onPressed: () async {
+            onPressed: () {
               if (_isGuest) {
-                _requireLogin('open Studio');
+                _requireLogin('search people');
                 return;
               }
-              await Navigator.push(
+              Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const StudioScreen(initialMode: 'reel'),
-                ),
+                MaterialPageRoute(builder: (_) => const SocialSearchScreen()),
               );
-              _loadPosts();
             },
+            icon: const CircleAvatar(
+              radius: 18,
+              backgroundColor: Color(0xFFE4E6EB),
+              child: Icon(Icons.search, color: Colors.black87, size: 20),
+            ),
           ),
+          const SizedBox(width: 6),
         ],
       ),
       body: _currentTab == 0 ? _buildFeed() : const ProfileScreen(),
