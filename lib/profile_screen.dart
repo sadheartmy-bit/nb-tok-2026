@@ -732,15 +732,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           padding: EdgeInsets.zero,
                           icon: const Icon(Icons.search,
                               color: Colors.white, size: 20),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                                                builder: (_) => SocialScreen(),
+                                                    onPressed: () =>
+                              _openFollowListSheet(showFollowers: true),
 
-                              ),
-                            );
-                          },
                         ),
                       ),
                       const SizedBox(width: 8),
