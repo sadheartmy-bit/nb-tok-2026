@@ -6,7 +6,7 @@ import 'studio_screen.dart';
 import 'social_screen.dart';
 import 'settings_screen.dart';
 import 'music_picker_sheet.dart';
-import 'monetization_screen.dart';
+
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -187,14 +187,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _loadProfileData();
   }
 
-  Future<void> _pickNoteSong() async {
-    final track = await MusicPickerSheet.show(context);
-    if (track != null && mounted) {
-      setState(() {
-        _songNote = '🎵 ${track.title}';
-      });
-    }
+    Future<void> _pickNoteSong() async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => MusicPickerSheet(
+        isDarkMode: false,
+        onSelectMusic: (MusicTrackItem track) {
+          if (mounted) {
+            setState(() {
+              _songNote = '🎵 ${track.title}';
+            });
+          }
+        },
+      ),
+    );
   }
+
+  
   void _openProfileMenuSheet() {
     final count = _followersList.length;
     final unlocked = count >= 20;
@@ -443,7 +454,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const MonetizationScreen(),
+                                   builder: (_) => const SettingsScreen(),
+
+                 
+
                   ),
                 );
               },
@@ -722,7 +736,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => const SocialScreen(),
+                                                                builder: (_) => SocialScreen(),
+
                               ),
                             );
                           },
