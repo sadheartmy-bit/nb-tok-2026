@@ -1,4 +1,150 @@
-  Future<void> _sendSignUpOtp() async {
+ import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'home_screen.dart';
+class AuthScreen extends StatefulWidget {
+  const AuthScreen({super.key});
+
+  @override
+  State<AuthScreen> createState() => _AuthScreenState();
+}
+
+class _AuthScreenState extends State<AuthScreen> {
+  final _supabase = Supabase.instance.client;
+
+  int _mode = 0;
+  int _signUpStep = 1;
+  bool _isPhoneAuth = true;
+  bool _isLoading = false;
+  bool _obscurePassword = true;
+  bool _otpSent = false;
+  bool _otpVerified = false;
+
+  String _selectedCountryCode = '+977';
+  final List<Map<String, String>> _countries = const [
+    {'code': '+977', 'label': '🇳🇵 +977'},
+    {'code': '+971', 'label': '🇦🇪 +971'},
+    {'code': '+91', 'label': '🇮🇳 +91'},
+    {'code': '+1', 'label': '🇺🇸 +1'},
+    {'code': '+44', 'label': '🇬🇧 +44'},
+    {'code': '+966', 'label': '🇸🇦 +966'},
+    {'code': '+974', 'label': '🇶🇦 +974'},
+    {'code': '+965', 'label': '🇰🇼 +965'},
+    {'code': '+60', 'label': '🇲🇾 +60'},
+    {'code': '+82', 'label': '🇰🇷 +82'},
+    {'code': '+81', 'label': '🇯🇵 +81'},
+    {'code': '+61', 'label': '🇦🇺 +61'},
+  ];
+
+  final _firstNameController = TextEditingController();
+  final _middleNameController = TextEditingController();
+  final _lastNameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _otpController = TextEditingController();
+  final _newPasswordController = TextEditingController();
+  final _ageController = TextEditingController(text: '20');
+
+  DateTime? _selectedDob;
+  String _selectedGender = 'Female';
+
+  @override
+  void dispose() {
+    _firstNameController.dispose();
+    _middleNameController.dispose();
+    _lastNameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _passwordController.dispose();
+    _otpController.dispose();
+    _newPasswordController.dispose();
+    _ageController.dispose();
+    super.dispose();
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade700,
+      ),
+    );
+  }
+
+  String _formattedPhone() {
+    final raw = _phoneController.text.trim().replaceAll(' ', '');
+    if (raw.startsWith('+')) return raw;
+    return '$_selectedCountryCode$raw';
+  }
+
+  int _calculateAge(DateTime dob) {
+    final now = DateTime.now();
+    int age = now.year - dob.year;
+    if (now.month < dob.month || (now.month == dob.month && now.day < dob.day)) {
+      age--;
+    }
+    return age;
+  }
+
+  Future<void> _pickBirthday() async {
+    final now = DateTime.now();
+    final ageInput = int.tryParse(_ageController.text.trim()) ?? 20;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDob ?? DateTime(now.year - ageInput, 1, 1),
+      firstDate: DateTime(1920),
+      lastDate: now,
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedDob = picked;
+        _ageController.text = _calculateAge(picked).toString();
+      });
+    }
+  }
+
+  Future<void> _handleLogin() async {
+    final loginId = _isPhoneAuth
+        ? _phoneController.text.trim()
+        : _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (loginId.isEmpty || password.isEmpty) {
+      _showSnack('Please enter your mobile/email and password.', isError: true);
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      if (_isPhoneAuth) {
+        await _supabase.auth.signInWithPassword(
+          phone: _formattedPhone(),
+          password: password,
+        );
+      } else {
+        await _supabase.auth.signInWithPassword(
+          email: loginId,
+          password: password,
+        );
+      }
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+          (route) => false,
+        );
+      }
+    } on AuthException catch (e) {
+      _showSnack(e.message, isError: true);
+    } catch (_) {
+      _showSnack('Login failed. Please check your details.', isError: true);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+ Future<void> _sendSignUpOtp() async {
     final password = _passwordController.text.trim();
     if (password.length < 6) {
       _showSnack('Create a new password (min 6 characters) first.', isError: true);
