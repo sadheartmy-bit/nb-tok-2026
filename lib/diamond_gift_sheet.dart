@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SparklingDiamondButton extends StatefulWidget {
@@ -17,14 +18,26 @@ class SparklingDiamondButton extends StatefulWidget {
   State<SparklingDiamondButton> createState() => _SparklingDiamondButtonState();
 }
 
-class _SparklingDiamondButtonState extends State<SparklingDiamondButton> {
+class _SparklingDiamondButtonState extends State<SparklingDiamondButton>
+    with SingleTickerProviderStateMixin {
   final _supabase = Supabase.instance.client;
   late bool _isSent;
+  late final AnimationController _pulseCtrl;
 
   @override
   void initState() {
     super.initState();
     _isSent = widget.initialSent;
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _pulseCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _onDiamondTap() async {
@@ -35,6 +48,7 @@ class _SparklingDiamondButtonState extends State<SparklingDiamondButton> {
       );
       return;
     }
+
     if (widget.creatorId == user.id) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('You cannot send diamonds to your own post')),
@@ -54,26 +68,18 @@ class _SparklingDiamondButtonState extends State<SparklingDiamondButton> {
 
     if (!mounted) return;
 
-    if (currentDiamonds <= 0) {
-      await showModalBottomSheet<bool>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => const BuyDiamondsSheet(),
-      );
-    } else {
-      final sent = await showModalBottomSheet<bool>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => SendDiamondChooserSheet(
-          creatorId: widget.creatorId,
-          availableDiamonds: currentDiamonds,
-        ),
-      );
-      if (sent == true && mounted) {
-        setState(() => _isSent = true);
-      }
+    final sent = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => SendDiamondChooserSheet(
+        creatorId: widget.creatorId,
+        availableDiamonds: currentDiamonds,
+      ),
+    );
+
+    if (sent == true && mounted) {
+      setState(() => _isSent = true);
     }
   }
 
@@ -83,15 +89,21 @@ class _SparklingDiamondButtonState extends State<SparklingDiamondButton> {
       onTap: _onDiamondTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Icon(
-          Icons.diamond_rounded,
-          color: _isSent ? const Color(0xFFFFB300) : const Color(0xFF0091EA),
-          size: 22,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.92, end: 1.18).animate(
+            CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
+          ),
+          child: Icon(
+            Icons.diamond_rounded,
+            color: _isSent ? const Color(0xFFFFB300) : const Color(0xFF0091EA),
+            size: 22,
+          ),
         ),
       ),
     );
   }
 }
+
 class SendDiamondChooserSheet extends StatefulWidget {
   final String creatorId;
   final int availableDiamonds;
@@ -103,15 +115,31 @@ class SendDiamondChooserSheet extends StatefulWidget {
   });
 
   @override
-  State<SendDiamondChooserSheet> createState() => _SendDiamondChooserSheetState();
+  State<SendDiamondChooserSheet> createState() =>
+      _SendDiamondChooserSheetState();
 }
 
 class _SendDiamondChooserSheetState extends State<SendDiamondChooserSheet> {
   final _supabase = Supabase.instance.client;
-    final List<int> _amounts = List.of(<int>{1, 5, 10, 25, 50, 100, 500, 1000});
+  final List<int> _amounts = const;
 
   int _selectedAmount = 1;
   bool _sending = false;
+  String _savedCard = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedCard();
+  }
+
+  Future<void> _loadSavedCard() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _savedCard = prefs.getString('nb_saved_payment') ?? '';
+    });
+  }
 
   Future<void> _sendChosenDiamonds() async {
     if (_sending) return;
@@ -156,7 +184,7 @@ class _SendDiamondChooserSheetState extends State<SendDiamondChooserSheet> {
           SnackBar(
             backgroundColor: const Color(0xFF1877F2),
             content: Text(
-              'Sent $_selectedAmount Diamonds! Remaining Wallet: $remaining Diamonds',
+              'Sent $_selectedAmount NB Tok Valued Diamonds! Remaining Wallet: $remaining 💎',
             ),
           ),
         );
@@ -173,6 +201,8 @@ class _SendDiamondChooserSheetState extends State<SendDiamondChooserSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final bool hasBalance = widget.availableDiamonds >= _selectedAmount;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       decoration: const BoxDecoration(
@@ -185,16 +215,29 @@ class _SendDiamondChooserSheetState extends State<SendDiamondChooserSheet> {
         children: [
           Row(
             children: [
-              const Icon(Icons.diamond_rounded, color: Color(0xFF0091EA), size: 22),
+              const Icon(Icons.diamond_rounded,
+                  color: Color(0xFF0091EA), size: 24),
               const SizedBox(width: 8),
-              const Text('Send Diamonds', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-              const Spacer(),
+              const Expanded(
+                child: Text(
+                  'NB Tok Valued Diamonds',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                ),
+              ),
               Text(
                 'Wallet: ${widget.availableDiamonds} 💎',
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1877F2)),
+                style: const TextStyle(
+                    fontWeight: FontWeight.bold, color: Color(0xFF1877F2)),
               ),
             ],
           ),
+          if (_savedCard.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Saved Card/Bank: $_savedCard',
+              style: const TextStyle(fontSize: 12.5, color: Colors.green),
+            ),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -212,15 +255,23 @@ class _SendDiamondChooserSheetState extends State<SendDiamondChooserSheet> {
           const SizedBox(height: 14),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1877F2),
+              backgroundColor: hasBalance
+                  ? const Color(0xFF1877F2)
+                  : const Color(0xFF0096C7),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
             ),
             onPressed: _sending ? null : _sendChosenDiamonds,
             child: Text(
-              _sending ? 'Sending...' : 'Send $_selectedAmount Diamonds Now',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              _sending
+                  ? 'Sending...'
+                  : (hasBalance
+                      ? 'Send $_selectedAmount Diamonds Now'
+                      : 'Insufficient Balance — Buy Diamonds'),
+              style:
+                  const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
           ),
         ],
@@ -237,13 +288,16 @@ class BuyDiamondsSheet extends StatefulWidget {
 
 class _BuyDiamondsSheetState extends State<BuyDiamondsSheet> {
   final _supabase = Supabase.instance.client;
-  String _country = 'Nepal';
-  String _paymentMethod = 'All Nepal Banks (ConnectIPS / Mobile Banking)';
+  final _cardOrBankCtrl = TextEditingController();
+  final _countryCtrl = TextEditingController(text: 'Global / International');
+
+  String _paymentMethod = 'Visa Card (International)';
   int _selectedPackIndex = 0;
   bool _showPaymentStep = false;
   bool _buying = false;
+  bool _saveCardForFuture = true;
 
-  final List<Map<String, dynamic>> _packs = List.of(<Map<String, dynamic>>{
+  final List<Map<String, dynamic>> _packs = const [
     {'diamonds': 5, 'usd': 0.2, 'label': '\$0.2'},
     {'diamonds': 8, 'usd': 0.4, 'label': '\$0.4'},
     {'diamonds': 12, 'usd': 0.6, 'label': '\$0.6'},
@@ -253,36 +307,27 @@ class _BuyDiamondsSheetState extends State<BuyDiamondsSheet> {
     {'diamonds': 950, 'usd': 50.0, 'label': '\$50'},
     {'diamonds': 2000, 'usd': 100.0, 'label': '\$100'},
     {'diamonds': 4200, 'usd': 200.0, 'label': '\$200'},
-  });
+  ];
 
-  List<String> get _methodsForCountry {
-    if (_country == 'Nepal') {
-      return List.of(<String>{
-        'All Nepal Banks (ConnectIPS / Mobile Banking)',
-        'eSewa Mobile Wallet',
-        'Khalti Digital Wallet',
-        'Nepal Bank Visa / Mastercard',
-      });
-    } else if (_country == 'UAE') {
-      return List.of(<String>{
-        'UAE Bank Visa / Mastercard',
-        'Apple Pay / Samsung Pay',
-      });
-    } else if (_country == 'India') {
-      return List.of(<String>{
-        'UPI (GPay / PhonePe / Paytm)',
-        'RuPay / Visa / Mastercard',
-      });
-    }
-    return List.of(<String>{
-      'International Visa / Mastercard',
-      'Apple Pay / Google Pay',
-    });
+  @override
+  void dispose() {
+    _cardOrBankCtrl.dispose();
+    _countryCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _confirmAndBuy() async {
     final user = _supabase.auth.currentUser;
     if (user == null) return;
+    final raw = _cardOrBankCtrl.text.trim();
+    if (raw.length < 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Please enter your Card or Bank Account number.')),
+      );
+      return;
+    }
+
     final pack = _packs[_selectedPackIndex];
     final int addDiamonds = pack['diamonds'] as int;
     final String priceLabel = pack['label'] as String;
@@ -303,6 +348,15 @@ class _BuyDiamondsSheetState extends State<BuyDiamondsSheet> {
           .update({'diamonds': updatedTotal})
           .eq('id', user.id);
 
+      if (_saveCardForFuture) {
+        final last4 = raw.substring(raw.length - 4);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'nb_saved_payment',
+          '$_paymentMethod (${_countryCtrl.text.trim()} •••• $last4)',
+        );
+      }
+
       if (mounted) {
         Navigator.pop(context, true);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -310,7 +364,7 @@ class _BuyDiamondsSheetState extends State<BuyDiamondsSheet> {
             backgroundColor: Colors.green.shade700,
             duration: const Duration(seconds: 4),
             content: Text(
-              'Payment Successful! $addDiamonds Diamonds ($priceLabel) added to your Wallet. New Balance: $updatedTotal 💎',
+              'Payment Successful! $addDiamonds NB Tok Valued Diamonds ($priceLabel) added. Balance: $updatedTotal 💎',
             ),
           ),
         );
@@ -327,14 +381,11 @@ class _BuyDiamondsSheetState extends State<BuyDiamondsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final methods = _methodsForCountry;
-    if (!methods.contains(_paymentMethod)) {
-      _paymentMethod = methods.first;
-    }
     final selectedPack = _packs[_selectedPackIndex];
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      padding: EdgeInsets.fromLTRB(
+          16, 16, 16, MediaQuery.of(context).viewInsets.bottom + 24),
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -346,10 +397,11 @@ class _BuyDiamondsSheetState extends State<BuyDiamondsSheet> {
           children: [
             Row(
               children: [
-                const Icon(Icons.diamond_rounded, color: Color(0xFF0091EA), size: 24),
+                const Icon(Icons.diamond_rounded,
+                    color: Color(0xFF0091EA), size: 24),
                 const SizedBox(width: 8),
                 const Text(
-                  'NB Tok Diamond Vault',
+                  'NB Tok Valued Vault',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const Spacer(),
@@ -360,7 +412,7 @@ class _BuyDiamondsSheetState extends State<BuyDiamondsSheet> {
               ],
             ),
             const Text(
-              'Select a diamond pack below and tap Buy Now',
+              'Select a diamond pack below and tap Buy Now:',
               style: TextStyle(fontSize: 12, color: Colors.black54),
             ),
             const SizedBox(height: 12),
@@ -383,10 +435,14 @@ class _BuyDiamondsSheetState extends State<BuyDiamondsSheet> {
                   }),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: selected ? const Color(0xFFE7F3FF) : const Color(0xFFF0F2F5),
+                      color: selected
+                          ? const Color(0xFFE7F3FF)
+                          : const Color(0xFFF0F2F5),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: selected ? const Color(0xFF1877F2) : Colors.transparent,
+                        color: selected
+                            ? const Color(0xFF1877F2)
+                            : Colors.transparent,
                         width: 1.5,
                       ),
                     ),
@@ -396,18 +452,21 @@ class _BuyDiamondsSheetState extends State<BuyDiamondsSheet> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(Icons.diamond_rounded, size: 15, color: Color(0xFF0091EA)),
+                            const Icon(Icons.diamond_rounded,
+                                size: 15, color: Color(0xFF0091EA)),
                             const SizedBox(width: 3),
                             Text(
                               '${_packs[i]['diamonds']}',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 14),
                             ),
                           ],
                         ),
                         const SizedBox(height: 3),
                         Text(
                           _packs[i]['label'] as String,
-                          style: const TextStyle(color: Colors.black54, fontSize: 12),
+                          style: const TextStyle(
+                              color: Colors.black54, fontSize: 12),
                         ),
                       ],
                     ),
@@ -422,52 +481,93 @@ class _BuyDiamondsSheetState extends State<BuyDiamondsSheet> {
                   backgroundColor: const Color(0xFF1877F2),
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: () => setState(() => _showPaymentStep = true),
                 child: Text(
                   'Buy Now (${selectedPack['diamonds']} Diamonds • ${selectedPack['label']})',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 15),
                 ),
               )
             else ...[
               DropdownButtonFormField<String>(
-                value: _country,
-                decoration: InputDecoration(
-                  labelText: 'Your Country / Region',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                items: List.of(<String>{'Nepal', 'UAE', 'India', 'Global'})
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                    .toList(),
-                onChanged: (v) => setState(() => _country = v ?? 'Nepal'),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
                 value: _paymentMethod,
                 decoration: InputDecoration(
-                  labelText: 'Select Bank Account / Visa / Mastercard',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  labelText: 'Global Card / Bank Method',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
-                items: methods
-                    .map((m) => DropdownMenuItem(value: m, child: Text(m)))
-                    .toList(),
-                onChanged: (v) => setState(() => _paymentMethod = v ?? methods.first),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'Visa Card (International)',
+                    child: Text('💳 Visa Card (Worldwide)'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Mastercard (International)',
+                    child: Text('💳 Mastercard (Worldwide)'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Other Card',
+                    child: Text('💳 Other Debit / Credit Card'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Bank Account (IBAN / SWIFT)',
+                    child: Text('🏦 Bank Account (All Countries)'),
+                  ),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _paymentMethod = v);
+                },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _countryCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Your Country (e.g. Nepal, UAE, USA, UK)',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _cardOrBankCtrl,
+                decoration: InputDecoration(
+                  labelText: _paymentMethod.contains('Bank')
+                      ? 'Bank Account / IBAN Number'
+                      : 'Card Number (16 digits)',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _saveCardForFuture,
+                activeColor: const Color(0xFF1877F2),
+                title: const Text(
+                  'Save card/bank for instant Send & Creator Payouts',
+                  style: TextStyle(fontSize: 13),
+                ),
+                onChanged: (v) =>
+                    setState(() => _saveCardForFuture = v ?? true),
+              ),
+              const SizedBox(height: 8),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.green.shade600,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: _buying ? null : _confirmAndBuy,
                 child: Text(
                   _buying
                       ? 'Processing Payment...'
                       : 'Pay ${selectedPack['label']} & Add ${selectedPack['diamonds']} Diamonds',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 15),
                 ),
               ),
             ],
