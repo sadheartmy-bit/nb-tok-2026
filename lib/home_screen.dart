@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'create_post_screen.dart';
 import 'diamond_gift_sheet.dart';
-import 'notifications_screen.dart';
+import 
 import 'profile_screen.dart';
 import 'reels_screen.dart';
-import 'search_screen.dart';
+import 
 import 'settings_screen.dart';
 import 'social_screen.dart';
 import 'story_viewer_screen.dart';
@@ -583,11 +583,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    
     final pages = [
       _buildHomeFeedBody(),
       const ReelsScreen(),
-      const SocialScreen(),
-      const NotificationsScreen(),
+      SocialScreen(),
+      Scaffold(
+        backgroundColor: const Color(0xFFF0F2F5),
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          title: const Text(
+            'Notifications',
+            style: TextStyle(
+                color: Color(0xFF050505), fontWeight: FontWeight.bold),
+          ),
+        ),
+        body: const Center(
+          child: Text('Your notifications & diamond gifts appear here.'),
+        ),
+      ),
       const ProfileScreen(),
     ];
 
@@ -637,20 +651,19 @@ class _HomeScreenState extends State<HomeScreen> {
                       MaterialPageRoute(
                           builder: (_) => const CreatePostScreen()),
                     );
-                    _loadFeed();
-                  },
-                ),
-                IconButton(
+                
+                              IconButton(
                   tooltip: 'Search',
                   icon: const Icon(Icons.search,
                       color: Color(0xFF050505), size: 26),
                   onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const SearchScreen()),
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Search NB Tok Global creators...')),
                     );
                   },
                 ),
+
                 IconButton(
                   tooltip: 'Messenger',
                   icon: const Icon(Icons.bolt_rounded,
