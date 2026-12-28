@@ -587,7 +587,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final pages = [
       _buildHomeFeedBody(),
       const ReelsScreen(),
-      SocialScreen(),
+      SocialSearchScreen(),
       Scaffold(
         backgroundColor: const Color(0xFFF0F2F5),
         appBar: AppBar(
@@ -640,38 +640,40 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
-              actions: [
-                IconButton(
-                  tooltip: 'Create Post',
-                  icon: const Icon(Icons.add_circle_outline,
-                      color: Color(0xFF050505), size: 26),
-                  onPressed: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const CreatePostScreen()),
-                    );
-                
-                              IconButton(
-                  tooltip: 'Search',
-                  icon: const Icon(Icons.search,
-                      color: Color(0xFF050505), size: 26),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Search NB Tok Global creators...')),
-                    );
-                  },
-                
-
-                IconButton(
-                  tooltip: 'Messenger',
-                  icon: const Icon(Icons.bolt_rounded,
-                      color: Color(0xFF1877F2), size: 27),
-                  onPressed: _openMessengerComingSoon,
+                      actions: [
+          IconButton(
+            tooltip: 'Create Post',
+            icon: const Icon(Icons.add_circle_outline,
+                color: Color(0xFF050505), size: 26),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const CreatePostScreen()),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Search',
+            icon: const Icon(Icons.search,
+                color: Color(0xFF050505), size: 26),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Search NB Tok Global creators...'),
                 ),
-                const SizedBox(width: 4),
-              ],
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Messenger',
+            icon: const Icon(Icons.bolt_rounded,
+                color: Color(0xFF1877F2), size: 27),
+            onPressed: _openMessengerComingSoon,
+          ),
+          const SizedBox(width: 4),
+        ],
+
             )
           : null,
       body: IndexedStack(
