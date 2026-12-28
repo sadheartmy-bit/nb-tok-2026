@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'create_post_screen.dart';
 import 'diamond_gift_sheet.dart';
-import 
+
 import 'profile_screen.dart';
 import 'reels_screen.dart';
-import 
+
 import 'settings_screen.dart';
 import 'social_screen.dart';
 import 'story_viewer_screen.dart';
@@ -662,7 +662,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           content: Text('Search NB Tok Global creators...')),
                     );
                   },
-                ),
+                
 
                 IconButton(
                   tooltip: 'Messenger',
