@@ -10,6 +10,7 @@ import 'reels_screen.dart';
 import 'settings_screen.dart';
 import 'social_screen.dart';
 import 'story_viewer_screen.dart';
+import 'create_plus_menu.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -641,18 +642,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
                       actions: [
-          IconButton(
-            tooltip: 'Create Post',
-            icon: const Icon(Icons.add_circle_outline,
-                color: Color(0xFF050505), size: 26),
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const CreatePostScreen()),
-              );
-            },
+                    CreatePlusMenu(
+            isGuest: _supabase.auth.currentUser == null,
+            onRequireLogin: (_) {},
+            onContentCreated: _loadFeed,
           ),
+
+              
           IconButton(
             tooltip: 'Search',
             icon: const Icon(Icons.search,
