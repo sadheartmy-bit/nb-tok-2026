@@ -11,6 +11,7 @@ import 'settings_screen.dart';
 import 'social_screen.dart';
 import 'story_viewer_screen.dart';
 import 'create_plus_menu.dart';
+import 'studio_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -217,7 +218,8 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: () async {
                 await Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+                MaterialPageRoute(builder: (_) => const StudioScreen(initialMode: 'story')),
+
                 );
                 _loadFeed();
               },
