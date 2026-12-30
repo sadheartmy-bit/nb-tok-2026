@@ -12,6 +12,7 @@ import 'create_plus_menu.dart';
 import 'studio_screen.dart';
 import 'public_profile_screen.dart';
 import 'comments_sheet.dart';
+import 'notifications_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -679,19 +680,8 @@ class _HomeScreenState extends State<HomeScreen> {
       _buildHomeFeedBody(),
       const ReelsScreen(),
       const SocialSearchScreen(),
-      Scaffold(
-        backgroundColor: const Color(0xFFF0F2F5),
-        appBar: AppBar(
-          backgroundColor: Colors.white,
-          title: const Text(
-            'Notifications',
-            style: TextStyle(color: Color(0xFF050505), fontWeight: FontWeight.bold),
-          ),
-        ),
-        body: const Center(
-          child: Text('Your notifications & diamond gifts appear here.'),
-        ),
-      ),
+      const NotificationsScreen(),
+
       const ProfileScreen(),
     ];
 
@@ -751,43 +741,104 @@ class _HomeScreenState extends State<HomeScreen> {
         index: _bottomIndex,
         children: pages,
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _bottomIndex,
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: Colors.white,
-        selectedItemColor: const Color(0xFF1877F2),
-        unselectedItemColor: const Color(0xFF65676B),
-        showSelectedLabels: false,
-        showUnselectedLabels: false,
-        onTap: (i) => setState(() => _bottomIndex = i),
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined, size: 28),
-            activeIcon: Icon(Icons.home_rounded, size: 28),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.ondemand_video_outlined, size: 26),
-            activeIcon: Icon(Icons.ondemand_video_rounded, size: 26),
-            label: 'Reels',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.people_outline, size: 27),
-            activeIcon: Icon(Icons.people_rounded, size: 27),
-            label: 'Friends',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.notifications_none_rounded, size: 28),
-            activeIcon: Icon(Icons.notifications_rounded, size: 28),
-            label: 'Notifications',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.account_circle_outlined, size: 27),
-            activeIcon: Icon(Icons.account_circle_rounded, size: 27),
-            label: 'Profile',
-          ),
-        ],
+        bottomNavigationBar: StreamBuilder<List<Map<String, dynamic>>>(
+        stream: _supabase.auth.currentUser == null
+            ? const Stream.empty()
+            : _supabase
+                .from('notifications')
+                .stream(primaryKey: ['id'])
+                .eq('user_id', _supabase.auth.currentUser!.id),
+        builder: (context, snapshot) {
+          final rows = snapshot.data ?? [];
+          final unreadCount = rows.where((n) => n['is_read'] != true).length;
+
+          return BottomNavigationBar(
+            currentIndex: _bottomIndex,
+            type: BottomNavigationBarType.fixed,
+            backgroundColor: Colors.white,
+            selectedItemColor: const Color(0xFF1877F2),
+            unselectedItemColor: const Color(0xFF65676B),
+            showSelectedLabels: false,
+            showUnselectedLabels: false,
+            onTap: (i) async {
+              setState(() => _bottomIndex = i);
+              if (i == 3 &&
+                  unreadCount > 0 &&
+                  _supabase.auth.currentUser != null) {
+                try {
+                  await _supabase
+                      .from('notifications')
+                      .update({'is_read': true})
+                      .eq('user_id', _supabase.auth.currentUser!.id)
+                      .eq('is_read', false);
+                } catch (_) {}
+              }
+            },
+            items: [
+              const BottomNavigationBarItem(
+                icon: Icon(Icons.home_outlined, size: 28),
+                activeIcon: Icon(Icons.home_rounded, size: 28),
+                label: 'Home',
+              ),
+              const BottomNavigationBarItem(
+                icon: Icon(Icons.ondemand_video_outlined, size: 26),
+                activeIcon: Icon(Icons.ondemand_video_rounded, size: 26),
+                label: 'Reels',
+              ),
+              const BottomNavigationBarItem(
+                icon: Icon(Icons.people_outline, size: 27),
+                activeIcon: Icon(Icons.people_rounded, size: 27),
+                label: 'Friends',
+              ),
+              BottomNavigationBarItem(
+                icon: _buildBellWithBadge(
+                    Icons.notifications_none_rounded, unreadCount),
+                activeIcon: _buildBellWithBadge(
+                    Icons.notifications_rounded, unreadCount),
+                label: 'Notifications',
+              ),
+              const BottomNavigationBarItem(
+                icon: Icon(Icons.account_circle_outlined, size: 27),
+                activeIcon: Icon(Icons.account_circle_rounded, size: 27),
+                label: 'Profile',
+              ),
+            ],
+          );
+        },
       ),
     );
   }
+
+  Widget _buildBellWithBadge(IconData iconData, int unreadCount) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Icon(iconData, size: 28),
+        if (unreadCount > 0)
+          Positioned(
+            top: -4,
+            right: -6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE41E3F),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+              constraints: const BoxConstraints(minWidth: 18, minHeight: 16),
+              child: Text(
+                unreadCount > 9 ? '9+' : '$unreadCount',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
+
