@@ -749,7 +749,8 @@ class _StudioScreenState extends State<StudioScreen> {
               minHeight: 4,
             ),
           ),
-                Positioned(
+        ),
+     Positioned(
           top: 16,
           left: 12,
           right: 12,
@@ -844,6 +845,7 @@ class _StudioScreenState extends State<StudioScreen> {
               ),
             ],
           ),
+                  
         ),
         if (_countdownValue > 0)
           Center(
