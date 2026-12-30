@@ -1,4 +1,4 @@
-name: Build NB Tok APK
+name: Build NB Tok Release & AAB
 
 on:
   push:
@@ -28,11 +28,101 @@ jobs:
           flutter create . --org com.nbtok --project-name nb_tok
           flutter pub get
 
-      - name: Build Android APK
-        run: flutter build apk --debug
+      - name: Setup Android Keystore & Release Signing
+        run: |
+          mkdir -p android/key
+          if [ -n "${{ secrets.NBTOK_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.NBTOK_KEYSTORE_BASE64 }}" | base64 -d > android/key/nbtok-release.jks
+          else
+            keytool -genkey -v -keystore android/key/nbtok-release.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias nbtok -storepass nbtok2026secure -keypass nbtok2026secure -dname "CN=NB Tok, OU=Mobile, O=NB Tok Inc, L=Kathmandu, S=Bagmati, C=NP"
+          fi
 
-      - name: Upload APK
+          cat << 'EOF' > android/key.properties
+          storePassword=nbtok2026secure
+          keyPassword=nbtok2026secure
+          keyAlias=nbtok
+          storeFile=../key/nbtok-release.jks
+          EOF
+
+          python3 -c '
+          import pathlib
+          for p in [pathlib.Path("android/app/build.gradle"), pathlib.Path("android/app/build.gradle.kts")]:
+              if p.exists():
+                  txt = p.read_text()
+                  if p.name.endswith(".kts"):
+                      add = """
+          import java.util.Properties
+          import java.io.FileInputStream
+          val keystoreProperties = Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) { keystoreProperties.load(FileInputStream(keystorePropertiesFile)) }
+          """
+                      txt = add + txt.replace("signingConfig = signingConfigs.getByName(\"debug\")", """
+                      signingConfigs {
+                          create("release") {
+                              keyAlias = keystoreProperties.getProperty("keyAlias")
+                              keyPassword = keystoreProperties.getProperty("keyPassword")
+                              storeFile = file(keystoreProperties.getProperty("storeFile"))
+                              storePassword = keystoreProperties.getProperty("storePassword")
+                          }
+                      }
+                      signingConfig = signingConfigs.getByName("release")
+                      """)
+                  else:
+                      add = """
+          def keystoreProperties = new Properties()
+          def keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) { keystoreProperties.load(new FileInputStream(keystorePropertiesFile)) }
+          """
+                      txt = add + txt.replace("signingConfig = signingConfigs.debug", """
+                      signingConfigs {
+                          release {
+                              keyAlias keystoreProperties["keyAlias"]
+                              keyPassword keystoreProperties["keyPassword"]
+                              storeFile file(keystoreProperties["storeFile"])
+                              storePassword keystoreProperties["storePassword"]
+                          }
+                      }
+                      signingConfig signingConfigs.release
+                      """).replace("signingConfig signingConfigs.debug", """
+                      signingConfigs {
+                          release {
+                              keyAlias keystoreProperties["keyAlias"]
+                              keyPassword keystoreProperties["keyPassword"]
+                              storeFile file(keystoreProperties["storeFile"])
+                              storePassword keystoreProperties["storePassword"]
+                          }
+                      }
+                      signingConfig signingConfigs.release
+                      """)
+                  p.write_text(txt)
+          '
+
+      - name: Build Signed Release APK & Play Store AAB
+        run: |
+          flutter build apk --release
+          flutter build appbundle --release
+
+      - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: nb-tok-app
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: nb-tok-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload Play Store AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: nb-tok-playstore-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+
+      - name: Save Keystore Backup (Keep Safe!)
+        if: env.HAS_SECRET != 'true'
+        env:
+          HAS_SECRET: ${{ secrets.NBTOK_KEYSTORE_BASE64 != '' }}
+        run: |
+          base64 -w 0 android/key/nbtok-release.jks > android/key/NBTOK_KEYSTORE_BASE64.txt
+      - name: Upload Keystore Backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: nbtok-keystore-backup
+          path: android/key/
