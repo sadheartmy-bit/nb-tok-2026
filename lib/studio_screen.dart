@@ -552,114 +552,291 @@ class _StudioScreenState extends State<StudioScreen> {
     );
   }
 
-  Widget _pickerUI() {
+    Widget _pickerUI() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.close, color: fbText, size: 28),
-              onPressed: _handleExit,
-            ),
-            Text(
-              _mode == 'reel' ? 'Create reel' : 'Create story',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: fbText,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.close, color: fbText, size: 26),
+                onPressed: _handleExit,
               ),
-            ),
-            const Spacer(),
-            IconButton(
-              icon: const Icon(Icons.settings_outlined, color: fbText),
-              onPressed: _openPrivacySheet,
-            ),
-          ],
+              Text(
+                _mode == 'reel' ? 'Create reel' : 'Create story',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: fbText,
+                ),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: () {
+                  setState(() => _activeView = 'text_story');
+                  _openMusicSheet(isDark: false);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: fbBlue.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.music_note_rounded, size: 16, color: fbBlue),
+                      SizedBox(width: 4),
+                      Text(
+                        'Song',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: fbBlue,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              GestureDetector(
+                onTap: _openPrivacySheet,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: fbBg,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.public, size: 15, color: fbBlue),
+                      const SizedBox(width: 4),
+                      Text(
+                        '$_selectedPrivacy ▼',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: fbText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+          ),
         ),
         SizedBox(
-          height: 145,
+          height: 140,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             children: [
               _card(
+                'Camera',
+                Icons.camera_alt,
+                [const Color(0xFF1877F2), const Color(0xFF00C6FF)],
+                _openLiveCamera,
+              ),
+              _card(
                 'Text',
                 Icons.text_fields,
-                [const Color(0xFFFF027B), const Color(0xFFFE91E63)],
+                [const Color(0xFFFF027B), const Color(0xFFE91E63)],
                 () => setState(() => _activeView = 'text_story'),
               ),
               _card(
                 'Music',
                 Icons.music_note,
-                [const Color(0xFFFFF1722), const Color(0xFFFF9800)],
+                [const Color(0xFFFF512F), const Color(0xFFF09819)],
                 () {
                   setState(() => _activeView = 'text_story');
                   _openMusicSheet(isDark: false);
                 },
               ),
               _card(
-                'Camera',
-                Icons.camera_alt,
-                [const Color(0xFF1877F2), const Color(0xFF00B4DB)],
-                _openLiveCamera,
+                'Boomerang',
+                Icons.all_inclusive,
+                [const Color(0xFF8E2DE2), const Color(0xFF4A00E0)],
+                () {
+                  setState(() {
+                    _isVideoCaptureMode = true;
+                    _maxReelSeconds = 3;
+                  });
+                  _openLiveCamera();
+                },
+              ),
+              _card(
+                'Poll',
+                Icons.poll_outlined,
+                [const Color(0xFF11998E), const Color(0xFF38EF7D)],
+                () {
+                  _textStoryController.text =
+                      '📊 Ask a Question:\n\n✅ Yes   |   ❌ No';
+                  setState(() => _activeView = 'text_story');
+                },
+              ),
+              _card(
+                'Templates',
+                Icons.grid_view_rounded,
+                [const Color(0xFFF7971E), const Color(0xFFFFD200)],
+                _openTemplatesSheet,
               ),
             ],
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Text(
-            'Gallery ▼',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: fbText),
-          ),
-        ),
-        Expanded(
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              color: fbBg,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Stack(
-              children: [
-                Center(
-                  child: Wrap(
-                    spacing: 12,
+        const SizedBox(height: 12),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+          child: Row(
+            children: [
+              const Text(
+                'Gallery ▼',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: fbText,
+                ),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: () => _pickFromGallery(isVideo: false),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: fbBlue.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: const Row(
                     children: [
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: fbBlue,
-                          foregroundColor: fbWhite,
+                      Icon(Icons.photo_outlined, size: 16, color: fbBlue),
+                      SizedBox(width: 4),
+                      Text(
+                        'Photo',
+                        style: TextStyle(
+                          color: fbBlue,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
                         ),
-                        onPressed: () => _pickFromGallery(isVideo: false),
-                        icon: const Icon(Icons.image),
-                        label: const Text('Photo'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => _pickFromGallery(isVideo: true),
-                        icon: const Icon(Icons.videocam),
-                        label: const Text('Video'),
                       ),
                     ],
                   ),
                 ),
-                Positioned(
-                  right: 16,
-                  bottom: 16,
-                  child: FloatingActionButton(
-                    backgroundColor: fbBlue,
-                    onPressed: _openLiveCamera,
-                    child: const Icon(Icons.camera_alt, color: fbWhite),
+              ),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: () => _pickFromGallery(isVideo: true),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: fbBg,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.videocam_outlined, size: 16, color: fbText),
+                      SizedBox(width: 4),
+                      Text(
+                        'Video',
+                        style: TextStyle(
+                          color: fbText,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Stack(
+            children: [
+              GridView.count(
+                crossAxisCount: 2,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 80),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 1.3,
+                children: [
+                  _quickTile(
+                    'Select Photo',
+                    'Edit with stickers & text',
+                    Icons.photo_library_rounded,
+                    fbBlue,
+                    () => _pickFromGallery(isVideo: false),
+                  ),
+                  _quickTile(
+                    'Select Video',
+                    'Trim, filters & music',
+                    Icons.video_library_rounded,
+                    const Color(0xFFE91E63),
+                    () => _pickFromGallery(isVideo: true),
+                  ),
+                  _quickTile(
+                    'Selfie Camera',
+                    'Front camera instant',
+                    Icons.face_retouching_natural,
+                    const Color(0xFF8E2DE2),
+                    () {
+                      _selectedCameraIndex = 1;
+                      _openLiveCamera();
+                    },
+                  ),
+                  _quickTile(
+                    'Saved Draft',
+                    'Continue your story',
+                    Icons.bookmark_added_rounded,
+                    const Color(0xFF11998E),
+                    () async {
+                      final prefs = await SharedPreferences.getInstance();
+                      final raw = prefs.getString('nb_tok_active_draft');
+                      if (raw != null) {
+                        final data = jsonDecode(raw);
+                        _textStoryController.text = data['text'] ?? '';
+                        setState(() => _activeView = 'text_story');
+                      } else if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('No saved draft found')),
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
+              Positioned(
+                right: 18,
+                bottom: 18,
+                child: FloatingActionButton(
+                  backgroundColor: fbBlue,
+                  onPressed: _openLiveCamera,
+                  child: const Icon(Icons.camera_alt, color: fbWhite),
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
+
+  Widget _quickTile(
+    String title,
+    String subtitle,
+    IconData icon,
+    Color color,
+    VoidCallback onTap,
+  ) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+
+          
 
   Widget _card(String title, IconData icon, List<Color> colors, VoidCallback onTap) {
     return GestureDetector(
