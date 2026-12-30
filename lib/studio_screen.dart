@@ -712,7 +712,8 @@ class _StudioScreenState extends State<StudioScreen> {
     final double recordProgress = _maxReelSeconds > 0
         ? (_recordingSeconds / _maxReelSeconds).clamp(0.0, 1.0)
         : 0.0;
-    const List<int> reelDurationOptions =;    final List<int> reelDurationOptions = List<int>.of({15, 30, 60}.toList());
+       final List<int> reelDurationOptions = List<int>.of({15, 30, 60}.toList());
+
 
 
 
@@ -748,8 +749,7 @@ class _StudioScreenState extends State<StudioScreen> {
               minHeight: 4,
             ),
           ),
-        ),
-        Positioned(
+                Positioned(
           top: 16,
           left: 12,
           right: 12,
@@ -797,6 +797,281 @@ class _StudioScreenState extends State<StudioScreen> {
               Column(
                 children: [
                   CircleAvatar(
+                    backgroundColor: Colors.black45,
+                    child: IconButton(
+                      icon: const Icon(Icons.flip_camera_ios, color: fbWhite, size: 22),
+                      onPressed: _switchCamera,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  CircleAvatar(
+                    backgroundColor: Colors.black45,
+                    child: IconButton(
+                      icon: Icon(
+                        _isFlashOn ? Icons.flash_on : Icons.flash_off,
+                        color: _isFlashOn ? Colors.amber : fbWhite,
+                        size: 22,
+                      ),
+                      onPressed: _toggleFlash,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  CircleAvatar(
+                    backgroundColor: Colors.black45,
+                    child: IconButton(
+                      icon: Text(
+                        _selectedTimer == 0 ? '3s' : '${_selectedTimer}s',
+                        style: TextStyle(
+                          color: _selectedTimer > 0 ? Colors.amber : fbWhite,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          if (_selectedTimer == 0) {
+                            _selectedTimer = 3;
+                          } else if (_selectedTimer == 3) {
+                            _selectedTimer = 10;
+                          } else {
+                            _selectedTimer = 0;
+                          }
+                        });
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (_countdownValue > 0)
+          Center(
+            child: Text(
+              '$_countdownValue',
+              style: const TextStyle(
+                color: fbWhite,
+                fontSize: 80,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        Positioned(
+          bottom: 0,
+          left: 0,
+          right: 0,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_isRecording)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '00:${_recordingSeconds.toString().padLeft(2, '0')} / 00:${_maxReelSeconds.toString().padLeft(2, '0')}',
+                    style: const TextStyle(
+                      color: fbWhite,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              if (!_isRecording)
+                SizedBox(
+                  height: 76,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: _effectsData.length,
+                    itemBuilder: (ctx, i) {
+                      final item = _effectsData[i];
+                      final isSel = _selectedEffect == item['name'];
+                      return GestureDetector(
+                        onTap: () => setState(() => _selectedEffect = item['name']),
+                        child: Container(
+                          width: 66,
+                          margin: const EdgeInsets.only(right: 8),
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: fbWhite,
+                                  border: Border.all(
+                                    color: isSel ? fbBlue : Colors.white70,
+                                    width: isSel ? 3 : 1.5,
+                                  ),
+                                ),
+                                child: Icon(
+                                  item['icon'] as IconData,
+                                  color: item['color'] as Color,
+                                  size: 24,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                item['name'],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: fbWhite,
+                                  fontSize: 10,
+                                  fontWeight:
+                                      isSel ? FontWeight.bold : FontWeight.normal,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  GestureDetector(
+                    onTap: _openGalleryChoiceSheet,
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: fbWhite, width: 1.5),
+                          ),
+                          child: const Icon(Icons.photo_library,
+                              color: fbWhite, size: 22),
+                        ),
+                        const SizedBox(height: 3),
+                        const Text('Gallery',
+                            style: TextStyle(color: fbWhite, fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () =>
+                        _startCapture(recordVideo: _isVideoCaptureMode),
+                    child: Container(
+                      width: 74,
+                      height: 74,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: fbWhite, width: 4),
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: _isVideoCaptureMode ? Colors.red : fbWhite,
+                          shape: _isRecording
+                              ? BoxShape.rectangle
+                              : BoxShape.circle,
+                          borderRadius: _isRecording
+                              ? BorderRadius.circular(10)
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 44),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                color: fbWhite,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        GestureDetector(
+                          onTap: () {
+                            if (!_isRecording) {
+                              setState(() => _isVideoCaptureMode = false);
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              'PHOTO',
+                              style: TextStyle(
+                                color: !_isVideoCaptureMode ? fbBlue : Colors.grey,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            if (!_isRecording) {
+                              setState(() => _isVideoCaptureMode = true);
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              'VIDEO',
+                              style: TextStyle(
+                                color: _isVideoCaptureMode ? fbBlue : Colors.grey,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_isVideoCaptureMode && !_isRecording)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: reelDurationOptions.map((sec) {
+                            final isSel = _maxReelSeconds == sec;
+                            return GestureDetector(
+                              onTap: () => setState(() => _maxReelSeconds = sec),
+                              child: Container(
+                                margin: const EdgeInsets.symmetric(horizontal: 6),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: isSel ? fbBlue : fbBg,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Text(
+                                  '${sec}s',
+                                  style: TextStyle(
+                                    color: isSel ? fbWhite : fbText,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
   Widget _editorUI() {
     return Column(
       children: [
@@ -923,7 +1198,7 @@ class _StudioScreenState extends State<StudioScreen> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 12, vertical: 6),
                               decoration: BoxDecoration(
-                                color: Colors.black65,
+                                color: Colors.black54,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
@@ -983,7 +1258,6 @@ class _StudioScreenState extends State<StudioScreen> {
       ],
     );
   }
-
   Widget _activeToolControl() {
     if (_activeEditTab == 'Trim' && _isVideo) {
       return Column(
