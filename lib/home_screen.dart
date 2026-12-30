@@ -3,15 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'create_post_screen.dart';
 import 'diamond_gift_sheet.dart';
-
 import 'profile_screen.dart';
 import 'reels_screen.dart';
-
 import 'settings_screen.dart';
 import 'social_screen.dart';
 import 'story_viewer_screen.dart';
 import 'create_plus_menu.dart';
 import 'studio_screen.dart';
+import 'public_profile_screen.dart';
+import 'comments_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -73,6 +73,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) setState(() => _loading = false);
     }
   }
+
   Future<void> _toggleMusic(String postId, String? url) async {
     if (url == null || url.isEmpty) return;
     if (_playingPostId == postId) {
@@ -110,6 +111,128 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
   }
 
+  String _safeAuthorName(Map<String, dynamic>? profile, dynamic fallback) {
+    final full = (profile?['full_name'] ?? fallback ?? '').toString().trim();
+    if (full.isNotEmpty && !full.contains('@')) return full;
+    if (full.contains('@')) return full.split('@').first;
+    return 'NB Tok User';
+  }
+
+  String _postTimeAgo(dynamic rawDate) {
+    if (rawDate == null) return 'Just now';
+    final dt = DateTime.tryParse(rawDate.toString())?.toLocal();
+    if (dt == null) return 'Just now';
+    final diff = DateTime.now().difference(dt);
+    if (diff.inSeconds < 60) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 365) {
+      return diff.inDays == 1 ? '1 day ago' : '${diff.inDays} days ago';
+    }
+    final years = (diff.inDays / 365).floor();
+    return years == 1 ? '1 year ago' : '$years years ago';
+  }
+
+  void _openUserPublicProfile(String userId, Map<String, dynamic>? initialProf) {
+    if (userId.isEmpty) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PublicProfileScreen(
+          userId: userId,
+          initialProfile: initialProf,
+        ),
+      ),
+    );
+  }
+  void _openPostOptionsMenu(String postId, String creatorId) {
+    final myId = _supabase.auth.currentUser?.id ?? '';
+    final isMine = myId.isNotEmpty && myId == creatorId;
+    final isSaved = _savedPostIds.contains(postId);
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(4)),
+            ),
+            ListTile(
+              leading: Icon(isSaved ? Icons.bookmark : Icons.bookmark_border, color: const Color(0xFF1877F2)),
+              title: Text(isSaved ? 'Unsave Post' : 'Save Post', style: const TextStyle(fontWeight: FontWeight.w600)),
+              onTap: () {
+                Navigator.pop(ctx);
+                setState(() {
+                  if (isSaved) {
+                    _savedPostIds.remove(postId);
+                  } else {
+                    _savedPostIds.add(postId);
+                  }
+                });
+              },
+            ),
+            if (isMine)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: const Text('Delete Post', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  setState(() => _posts.removeWhere((p) => p['id'].toString() == postId));
+                  try {
+                    await _supabase.from('posts').delete().eq('id', postId);
+                  } catch (_) {}
+                },
+              )
+            else ...[
+              ListTile(
+                leading: const Icon(Icons.flag_outlined, color: Colors.orange),
+                title: const Text('Report Post', style: TextStyle(fontWeight: FontWeight.w600)),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  if (myId.isNotEmpty) {
+                    try {
+                      await _supabase.from('post_reports').insert({
+                        'reporter_id': myId,
+                        'post_id': postId,
+                        'reason': 'Inappropriate content',
+                      });
+                    } catch (_) {}
+                  }
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Post reported. Thank you for keeping NB Tok safe.')),
+                    );
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.block, color: Colors.red),
+                title: const Text('Block User', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => _posts.removeWhere((p) => p['user_id'].toString() == creatorId));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('User blocked and posts hidden.')),
+                  );
+                },
+              ),
+            ],
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _openMessengerComingSoon() {
     showDialog(
       context: context,
@@ -119,19 +242,13 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Icon(Icons.bolt_rounded, color: Color(0xFF1877F2), size: 28),
             SizedBox(width: 8),
-            Text('NB Tok Messenger',
-                style: TextStyle(fontWeight: FontWeight.bold)),
+            Text('NB Tok Messenger', style: TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
-        content: const Text(
-          'Global Direct Messaging, Voice & Video Calling are coming very soon in the next update!',
-        ),
+        content: const Text('Global Direct Messaging, Voice & Video Calling are coming very soon in the next update!'),
         actions: [
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1877F2),
-              foregroundColor: Colors.white,
-            ),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1877F2), foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx),
             child: const Text('OK'),
           ),
@@ -158,43 +275,26 @@ class _HomeScreenState extends State<HomeScreen> {
           Expanded(
             child: InkWell(
               onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const CreatePostScreen()),
-                );
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatePostScreen()));
                 _loadFeed();
               },
               borderRadius: BorderRadius.circular(24),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
                   border: Border.all(color: const Color(0xFFCED0D4)),
                   borderRadius: BorderRadius.circular(24),
                 ),
-                child: const Text(
-                  "What's on your mind?",
-                  style: TextStyle(
-                    color: Color(0xFF050505),
-                    fontSize: 15,
-                  ),
-                ),
+                child: const Text("What's on your mind?", style: TextStyle(color: Color(0xFF65676B), fontSize: 15)),
               ),
             ),
           ),
           const SizedBox(width: 10),
           IconButton(
             tooltip: 'Photo / Gallery',
-            icon: const Icon(
-              Icons.photo_library_rounded,
-              color: Color(0xFF45BD62),
-              size: 26,
-            ),
+            icon: const Icon(Icons.photo_library_rounded, color: Color(0xFF45BD62), size: 26),
             onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const CreatePostScreen()),
-              );
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatePostScreen()));
               _loadFeed();
             },
           ),
@@ -219,8 +319,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: () async {
                 await Navigator.push(
                   context,
-                MaterialPageRoute(builder: (_) => const StudioScreen(initialMode: 'story')),
-
+                  MaterialPageRoute(builder: (_) => const StudioScreen(initialMode: 'story')),
                 );
                 _loadFeed();
               },
@@ -240,15 +339,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         width: double.infinity,
                         decoration: const BoxDecoration(
                           color: Color(0xFFE7F3FF),
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(13),
-                          ),
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(13)),
                         ),
-                        child: const Icon(
-                          Icons.person,
-                          size: 46,
-                          color: Color(0xFF1877F2),
-                        ),
+                        child: const Icon(Icons.person, size: 46, color: Color(0xFF1877F2)),
                       ),
                     ),
                     Expanded(
@@ -261,10 +354,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             padding: EdgeInsets.only(top: 14),
                             child: Text(
                               'Create story',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12.5,
-                              ),
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
                             ),
                           ),
                           Positioned(
@@ -274,14 +364,9 @@ class _HomeScreenState extends State<HomeScreen> {
                               decoration: BoxDecoration(
                                 color: const Color(0xFF1877F2),
                                 shape: BoxShape.circle,
-                                border:
-                                    Border.all(color: Colors.white, width: 2.5),
+                                border: Border.all(color: Colors.white, width: 2.5),
                               ),
-                              child: const Icon(
-                                Icons.add,
-                                color: Colors.white,
-                                size: 18,
-                              ),
+                              child: const Icon(Icons.add, color: Colors.white, size: 18),
                             ),
                           ),
                         ],
@@ -295,28 +380,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
           final story = _stories[index - 1];
           final profile = story['profiles'] as Map<String, dynamic>?;
-          final authorName =
-              (profile?['full_name'] ?? 'NB Creator').toString();
+          final authorName = _safeAuthorName(profile, 'NB Creator');
           final mediaUrl = (story['media_url'] ?? '').toString();
+          final storyId = (story['id'] ?? '').toString();
+          final bool isViewed = _viewedStoryIds.contains(storyId);
 
-              final storyId = (story['id'] ?? '').toString();
-    final bool isViewed = _viewedStoryIds.contains(storyId);
-
-    return GestureDetector(
-      onTap: () async {
-        setState(() => _viewedStoryIds.add(storyId));
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => StoryViewerScreen(
-              stories: _stories,
-              initialIndex: index - 1,
-            ),
-          ),
-        );
-        if (mounted) setState(() {});
-      },
-
+          return GestureDetector(
+            onTap: () async {
+              setState(() => _viewedStoryIds.add(storyId));
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => StoryViewerScreen(
+                    stories: _stories,
+                    initialIndex: index - 1,
+                  ),
+                ),
+              );
+              if (mounted) setState(() {});
+            },
             child: Container(
               width: 108,
               margin: const EdgeInsets.only(right: 8),
@@ -324,10 +406,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: const Color(0xFF1877F2),
                 borderRadius: BorderRadius.circular(14),
                 image: mediaUrl.isNotEmpty
-                    ? DecorationImage(
-                        image: NetworkImage(mediaUrl),
-                        fit: BoxFit.cover,
-                      )
+                    ? DecorationImage(image: NetworkImage(mediaUrl), fit: BoxFit.cover)
                     : null,
               ),
               child: Container(
@@ -347,7 +426,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                   Container(
+                    Container(
                       padding: const EdgeInsets.all(2.5),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
@@ -365,17 +444,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       child: Container(
                         padding: const EdgeInsets.all(1.5),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
+                        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
                         child: CircleAvatar(
                           radius: 15,
                           backgroundColor: Colors.white,
                           child: Text(
-                            authorName.isNotEmpty
-                                ? authorName[0].toUpperCase()
-                                : 'N',
+                            authorName.isNotEmpty ? authorName[0].toUpperCase() : 'N',
                             style: const TextStyle(
                               color: Color(0xFF1877F2),
                               fontWeight: FontWeight.bold,
@@ -385,7 +459,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ),
-
                     Text(
                       authorName,
                       maxLines: 2,
@@ -405,13 +478,13 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-
   Widget _buildPostCard(Map<String, dynamic> post) {
     final postId = (post['id'] ?? '').toString();
     final creatorId = (post['user_id'] ?? '').toString();
     final profile = post['profiles'] as Map<String, dynamic>?;
-    final authorName = (profile?['full_name'] ?? 'NB Tok Creator').toString();
+    final authorName = _safeAuthorName(profile, 'NB Tok Creator');
+    final avatarUrl = (profile?['avatar_url'] ?? '').toString().trim();
+    final timeAgo = _postTimeAgo(post['created_at']);
     final content = (post['content'] ?? '').toString();
     final imageUrl = (post['image_url'] ?? '').toString();
     final musicTitle = (post['music_title'] ?? '').toString();
@@ -427,32 +500,33 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
-            leading: CircleAvatar(
-              backgroundColor: const Color(0xFFE7F3FF),
-              child: Text(
-                authorName.isNotEmpty ? authorName[0].toUpperCase() : 'N',
-                style: const TextStyle(
-                  color: Color(0xFF1877F2),
-                  fontWeight: FontWeight.bold,
-                ),
+            leading: GestureDetector(
+              onTap: () => _openUserPublicProfile(creatorId, profile),
+              child: CircleAvatar(
+                backgroundColor: const Color(0xFFE7F3FF),
+                backgroundImage: avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
+                child: avatarUrl.isEmpty
+                    ? Text(
+                        authorName.isNotEmpty ? authorName[0].toUpperCase() : 'N',
+                        style: const TextStyle(color: Color(0xFF1877F2), fontWeight: FontWeight.bold),
+                      )
+                    : null,
               ),
             ),
-            title: Text(
-              authorName,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            title: GestureDetector(
+              onTap: () => _openUserPublicProfile(creatorId, profile),
+              child: Text(
+                authorName,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
             ),
-            subtitle: const Text('Global • 🌐', style: TextStyle(fontSize: 12)),
+            subtitle: Text('$timeAgo • Global 🌐', style: const TextStyle(fontSize: 12)),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
                   icon: const Icon(Icons.more_horiz, color: Color(0xFF65676B)),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Post saved to your preferences')),
-                    );
-                  },
+                  onPressed: () => _openPostOptionsMenu(postId, creatorId),
                 ),
                 IconButton(
                   icon: const Icon(Icons.close, color: Color(0xFF65676B)),
@@ -460,6 +534,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     setState(() {
                       _posts.removeWhere((p) => p['id'].toString() == postId);
                     });
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Post hidden from feed')),
+                    );
                   },
                 ),
               ],
@@ -476,8 +553,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: InkWell(
                 onTap: () => _toggleMusic(postId, musicUrl),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
                     color: const Color(0xFFE7F3FF),
                     borderRadius: BorderRadius.circular(20),
@@ -495,11 +571,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Text(
                           musicTitle,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF1877F2),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
+                          style: const TextStyle(color: Color(0xFF1877F2), fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                       ),
                     ],
@@ -524,51 +596,43 @@ class _HomeScreenState extends State<HomeScreen> {
                   onPressed: () => _toggleLike(postId),
                   icon: Icon(
                     isLiked ? Icons.thumb_up : Icons.thumb_up_outlined,
-                    color: isLiked
-                        ? const Color(0xFF1877F2)
-                        : const Color(0xFF65676B),
+                    color: isLiked ? const Color(0xFF1877F2) : const Color(0xFF65676B),
                     size: 20,
                   ),
                   label: Text(
                     'Like',
-                    style: TextStyle(
-                      color: isLiked
-                          ? const Color(0xFF1877F2)
-                          : const Color(0xFF65676B),
-                    ),
+                    style: TextStyle(color: isLiked ? const Color(0xFF1877F2) : const Color(0xFF65676B)),
                   ),
                 ),
                 TextButton.icon(
                   onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Comments opened for this post')),
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => CommentsSheet(
+                        postId: postId,
+                        postOwnerId: creatorId,
+                      ),
                     );
                   },
-                  icon: const Icon(Icons.mode_comment_outlined,
-                      color: Color(0xFF65676B), size: 20),
-                  label: const Text('Comment',
-                      style: TextStyle(color: Color(0xFF65676B))),
+                  icon: const Icon(Icons.mode_comment_outlined, color: Color(0xFF65676B), size: 20),
+                  label: const Text('Comment', style: TextStyle(color: Color(0xFF65676B))),
                 ),
                 TextButton.icon(
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Post link copied to share!')),
+                      const SnackBar(content: Text('Post link copied to share!')),
                     );
                   },
-                  icon: const Icon(Icons.share_outlined,
-                      color: Color(0xFF65676B), size: 20),
-                  label: const Text('Share',
-                      style: TextStyle(color: Color(0xFF65676B))),
+                  icon: const Icon(Icons.share_outlined, color: Color(0xFF65676B), size: 20),
+                  label: const Text('Share', style: TextStyle(color: Color(0xFF65676B))),
                 ),
                 IconButton(
                   tooltip: 'Save Post',
                   icon: Icon(
                     isSaved ? Icons.bookmark : Icons.bookmark_border,
-                    color: isSaved
-                        ? const Color(0xFF1877F2)
-                        : const Color(0xFF65676B),
+                    color: isSaved ? const Color(0xFF1877F2) : const Color(0xFF65676B),
                     size: 21,
                   ),
                   onPressed: () {
@@ -592,6 +656,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
   Widget _buildHomeFeedBody() {
     return RefreshIndicator(
       onRefresh: _loadFeed,
@@ -610,19 +675,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    
     final pages = [
       _buildHomeFeedBody(),
       const ReelsScreen(),
-      SocialSearchScreen(),
+      const SocialSearchScreen(),
       Scaffold(
         backgroundColor: const Color(0xFFF0F2F5),
         appBar: AppBar(
           backgroundColor: Colors.white,
           title: const Text(
             'Notifications',
-            style: TextStyle(
-                color: Color(0xFF050505), fontWeight: FontWeight.bold),
+            style: TextStyle(color: Color(0xFF050505), fontWeight: FontWeight.bold),
           ),
         ),
         body: const Center(
@@ -643,16 +706,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   IconButton(
                     tooltip: 'Menu & Settings',
-                    icon: const Icon(
-                      Icons.menu_rounded,
-                      color: Color(0xFF050505),
-                      size: 28,
-                    ),
+                    icon: const Icon(Icons.menu_rounded, color: Color(0xFF050505), size: 28),
                     onPressed: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(
-                            builder: (_) => const SettingsScreen()),
+                        MaterialPageRoute(builder: (_) => const SettingsScreen()),
                       );
                     },
                   ),
@@ -667,35 +725,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
-                      actions: [
-                    CreatePlusMenu(
-            isGuest: _supabase.auth.currentUser == null,
-            onRequireLogin: (_) {},
-            onContentCreated: _loadFeed,
-          ),
-
-              
-          IconButton(
-            tooltip: 'Search',
-            icon: const Icon(Icons.search,
-                color: Color(0xFF050505), size: 26),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Search NB Tok Global creators...'),
+              actions: [
+                CreatePlusMenu(
+                  isGuest: _supabase.auth.currentUser == null,
+                  onRequireLogin: (_) {},
+                  onContentCreated: _loadFeed,
                 ),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Messenger',
-            icon: const Icon(Icons.bolt_rounded,
-                color: Color(0xFF1877F2), size: 27),
-            onPressed: _openMessengerComingSoon,
-          ),
-          const SizedBox(width: 4),
-        ],
-
+                IconButton(
+                  tooltip: 'Search',
+                  icon: const Icon(Icons.search, color: Color(0xFF050505), size: 26),
+                  onPressed: () {
+                    setState(() => _bottomIndex = 2);
+                  },
+                ),
+                IconButton(
+                  tooltip: 'Messenger',
+                  icon: const Icon(Icons.bolt_rounded, color: Color(0xFF1877F2), size: 27),
+                  onPressed: _openMessengerComingSoon,
+                ),
+                const SizedBox(width: 4),
+              ],
             )
           : null,
       body: IndexedStack(
