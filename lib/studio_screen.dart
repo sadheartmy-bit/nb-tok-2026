@@ -835,8 +835,134 @@ class _StudioScreenState extends State<StudioScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: fbBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.grey.shade300),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: color.withOpacity(0.15),
+              child: Icon(icon, color: color, size: 22),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                color: fbText,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-          
+      void _openTemplatesSheet() {
+    final List<Map<String, dynamic>> templates = List<Map<String, dynamic>>.of({
+      {'title': '🎂 Happy Birthday', 'text': '🎂 Happy Birthday! 🎉', 'sticker': '🎂', 'effect': 'Beauty Glow', 'bg': 1},
+      {'title': '☀️ Good Morning', 'text': '☀️ Good Morning ✨', 'sticker': '🌸', 'effect': 'Warm Sun', 'bg': 4},
+      {'title': '🔥 New Vibe', 'text': '🔥 New Vibe Alert! 👇', 'sticker': '🔥', 'effect': 'Vivid', 'bg': 0},
+      {'title': '✈️ Travel Diary', 'text': '✈️ Exploring the World 🌍', 'sticker': '🚀', 'effect': 'Cinema', 'bg': 3},
+      {'title': '💜 Love & Quotes', 'text': '💜 Keep Shining Always ✨', 'sticker': '❤️', 'effect': 'Vintage', 'bg': 2},
+    }.toList());
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: fbWhite,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('Choose a Story Template', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: fbText)),
+            ),
+            ...templates.map(
+              (t) => ListTile(
+                leading: CircleAvatar(backgroundColor: fbBlue.withOpacity(0.12), child: Text(t['sticker'], style: const TextStyle(fontSize: 20))),
+                title: Text(t['title'], style: const TextStyle(fontWeight: FontWeight.bold, color: fbText)),
+                subtitle: Text(t['text'], maxLines: 1, overflow: TextOverflow.ellipsis),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _applyTemplateWithMediaChoice(t);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _applyTemplateWithMediaChoice(Map<String, dynamic> t) {
+    setState(() {
+      _overlayText = t['text'] as String;
+      _selectedSticker = t['sticker'] as String;
+      _selectedEffect = t['effect'] as String;
+      _bgGradientIndex = t['bg'] as int;
+    });
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: fbWhite,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text('Use "${t['title']}" with:', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: fbText)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded, color: fbBlue),
+              title: const Text('Add My Photo', style: TextStyle(fontWeight: FontWeight.w600, color: fbText)),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickFromGallery(isVideo: false);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.video_library_rounded, color: Color(0xFFE91E63)),
+              title: const Text('Add My Video', style: TextStyle(fontWeight: FontWeight.w600, color: fbText)),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickFromGallery(isVideo: true);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.text_fields_rounded, color: Color(0xFF11998E)),
+              title: const Text('Text Card Only', style: TextStyle(fontWeight: FontWeight.w600, color: fbText)),
+              onTap: () {
+                Navigator.pop(ctx);
+                setState(() {
+                  _textStoryController.text = t['text'] as String;
+                  _activeView = 'text_story';
+                });
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+      
 
   Widget _card(String title, IconData icon, List<Color> colors, VoidCallback onTap) {
     return GestureDetector(
