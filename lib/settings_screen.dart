@@ -1018,14 +1018,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 10),
               Wrap(
                 spacing: 10,
-                children: [0, 100, 500, 1000].map((limit) {
+                children: [0, 100, 500, 1000].map<Widget>((limit) {
                   final sel = _liveMinFollowers == limit;
                   return ChoiceChip(
                     label: Text('$limit Followers'),
                     selected: sel,
                     selectedColor: fbBlue,
                     labelStyle: TextStyle(color: sel ? fbWhite : fbText, fontWeight: FontWeight.w700),
-                    onPressed: () async {
+                    onSelected: (_) async {
                       final prefs = await SharedPreferences.getInstance();
                       await prefs.setInt('nb_live_min_followers', limit);
                       setS(() => _liveMinFollowers = limit);
@@ -1034,6 +1034,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     },
                   );
                 }).toList(),
+
               ),
             ],
           ],
