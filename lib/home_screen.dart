@@ -31,6 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Map<String, dynamic>> _stories = [];
   final Set<String> _likedPostIds = {};
   final Set<String> _savedPostIds = {};
+  final Set<String> _viewedStoryIds = <String>{};
 
   @override
   void initState() {
@@ -298,18 +299,24 @@ class _HomeScreenState extends State<HomeScreen> {
               (profile?['full_name'] ?? 'NB Creator').toString();
           final mediaUrl = (story['media_url'] ?? '').toString();
 
-          return GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => StoryViewerScreen(
-                    stories: _stories,
-                    initialIndex: index - 1,
-                  ),
-                ),
-              );
-            },
+              final storyId = (story['id'] ?? '').toString();
+    final bool isViewed = _viewedStoryIds.contains(storyId);
+
+    return GestureDetector(
+      onTap: () async {
+        setState(() => _viewedStoryIds.add(storyId));
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => StoryViewerScreen(
+              stories: _stories,
+              initialIndex: index - 1,
+            ),
+          ),
+        );
+        if (mounted) setState(() {});
+      },
+
             child: Container(
               width: 108,
               margin: const EdgeInsets.only(right: 8),
@@ -340,28 +347,45 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(2),
+                   Container(
+                      padding: const EdgeInsets.all(2.5),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(
-                            color: const Color(0xFF1877F2), width: 2.5),
+                        gradient: isViewed
+                            ? null
+                            : const SweepGradient(
+                                colors: [
+                                  Color(0xFF1877F2),
+                                  Color(0xFF00C6FF),
+                                  Color(0xFFFF027B),
+                                  Color(0xFF1877F2),
+                                ],
+                              ),
+                        color: isViewed ? Colors.grey.shade400 : null,
                       ),
-                      child: CircleAvatar(
-                        radius: 15,
-                        backgroundColor: Colors.white,
-                        child: Text(
-                          authorName.isNotEmpty
-                              ? authorName[0].toUpperCase()
-                              : 'N',
-                          style: const TextStyle(
-                            color: Color(0xFF1877F2),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
+                      child: Container(
+                        padding: const EdgeInsets.all(1.5),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: CircleAvatar(
+                          radius: 15,
+                          backgroundColor: Colors.white,
+                          child: Text(
+                            authorName.isNotEmpty
+                                ? authorName[0].toUpperCase()
+                                : 'N',
+                            style: const TextStyle(
+                              color: Color(0xFF1877F2),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ),
                     ),
+
                     Text(
                       authorName,
                       maxLines: 2,
