@@ -38,6 +38,7 @@ class _StudioScreenState extends State<StudioScreen> {
   int _selectedCameraIndex = 0;
   bool _isCameraReady = false;
   bool _isRecording = false;
+  bool _isPaused = false;
   bool _isFlashOn = false;
   bool _isVideoCaptureMode = true;
 
@@ -65,7 +66,15 @@ class _StudioScreenState extends State<StudioScreen> {
   Map<String, String>? _selectedMusic;
   String _selectedEffect = 'Normal';
   String _overlayText = '';
-  Offset _textOffset = const Offset(80, 180);
+  Offset _textOffset = const Offset(70, 180);
+  Color _overlayTextColor = Colors.white;
+  String _textFontStyle = 'Modern';
+  int _textBgMode = 1;
+  double _overlayTextSize = 22.0;
+  bool _isTypingOnScreen = false;
+  final _overlayTextController = TextEditingController();
+  final _postCaptionController = TextEditingController();
+
   String _selectedSticker = '';
   Offset _stickerOffset = const Offset(140, 280);
   final double _stickerScale = 1.0;
@@ -109,10 +118,15 @@ class _StudioScreenState extends State<StudioScreen> {
     _videoController?.dispose();
     _audioPlayer.dispose();
     _textStoryController.dispose();
+    _overlayTextController.dispose();
+    _postCaptionController.dispose();
     _countdownTimer?.cancel();
     _recordDurationTimer?.cancel();
     super.dispose();
   }
+  bool get _isUnlimitedMode =>
+      _mode != 'reel' && _mode != 'story';
+
   Future<void> _openLiveCamera() async {
     setState(() => _activeView = 'camera');
     try {
@@ -237,6 +251,7 @@ class _StudioScreenState extends State<StudioScreen> {
     if (mounted) {
       setState(() {
         _isRecording = false;
+        _isPaused = false;
         _recordingSeconds = 0;
       });
     }
@@ -250,7 +265,17 @@ class _StudioScreenState extends State<StudioScreen> {
       await _audioPlayer.stop();
       await _loadMediaIntoEditor(File(photo.path), isVideo: false);
     } else if (_isRecording) {
-      await _stopVideoAndOpenEditor();
+      if (_isPaused) {
+        await _cameraController!.resumeVideoRecording();
+        if (_selectedMusic != null && (_selectedMusic!['url'] ?? '').isNotEmpty) {
+          await _audioPlayer.resume();
+        }
+        setState(() => _isPaused = false);
+      } else {
+        await _cameraController!.pauseVideoRecording();
+        await _audioPlayer.pause();
+        setState(() => _isPaused = true);
+      }
     } else {
       await _cameraController!.startVideoRecording();
       if (_selectedMusic != null && (_selectedMusic!['url'] ?? '').isNotEmpty) {
@@ -258,6 +283,7 @@ class _StudioScreenState extends State<StudioScreen> {
       }
       setState(() {
         _isRecording = true;
+        _isPaused = false;
         _recordingSeconds = 0;
       });
       _recordDurationTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
@@ -265,9 +291,11 @@ class _StudioScreenState extends State<StudioScreen> {
           timer.cancel();
           return;
         }
-        setState(() => _recordingSeconds++);
-        if (_recordingSeconds >= _maxReelSeconds) {
-          await _stopVideoAndOpenEditor();
+        if (!_isPaused) {
+          setState(() => _recordingSeconds++);
+          if (!_isUnlimitedMode && _recordingSeconds >= _maxReelSeconds) {
+            await _stopVideoAndOpenEditor();
+          }
         }
       });
     }
@@ -405,7 +433,9 @@ class _StudioScreenState extends State<StudioScreen> {
     if (user == null) return;
     final caption = _activeView == 'text_story'
         ? _textStoryController.text.trim()
-        : _overlayText.trim();
+        : (_postCaptionController.text.trim().isNotEmpty
+            ? _postCaptionController.text.trim()
+            : _overlayText.trim());
     if (_activeView != 'text_story' && _mediaFile == null) return;
     if (_activeView == 'text_story' && caption.isEmpty) return;
 
@@ -498,7 +528,6 @@ class _StudioScreenState extends State<StudioScreen> {
       0, 0, 0, 1, 0,
     ]);
   }
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -515,7 +544,9 @@ class _StudioScreenState extends State<StudioScreen> {
                   ? _textStoryUI()
                   : _activeView == 'editor'
                       ? _editorUI()
-                      : _pickerUI(),
+                      : _activeView == 'post_page'
+                          ? _postPageUI()
+                          : _pickerUI(),
         ),
       ),
     );
@@ -707,15 +738,11 @@ class _StudioScreenState extends State<StudioScreen> {
       ),
     );
   }
-
   Widget _cameraUI() {
-    final double recordProgress = _maxReelSeconds > 0
+    final double recordProgress = (!_isUnlimitedMode && _maxReelSeconds > 0)
         ? (_recordingSeconds / _maxReelSeconds).clamp(0.0, 1.0)
         : 0.0;
-       final List<int> reelDurationOptions = List<int>.of({15, 30, 60}.toList());
-
-
-
+    final List<int> reelDurationOptions = List<int>.of({15, 30, 40}.toList());
 
     return Stack(
       fit: StackFit.expand,
@@ -736,21 +763,22 @@ class _StudioScreenState extends State<StudioScreen> {
           )
         else
           const Center(child: CircularProgressIndicator(color: fbBlue)),
-        Positioned(
-          top: 4,
-          left: 10,
-          right: 10,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: _isRecording ? recordProgress : 0.0,
-              backgroundColor: Colors.white38,
-              valueColor: const AlwaysStoppedAnimation<Color>(fbBlue),
-              minHeight: 4,
+        if (!_isUnlimitedMode)
+          Positioned(
+            top: 4,
+            left: 10,
+            right: 10,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: _isRecording ? recordProgress : 0.0,
+                backgroundColor: Colors.white38,
+                valueColor: const AlwaysStoppedAnimation<Color>(fbBlue),
+                minHeight: 4,
+              ),
             ),
           ),
-        ),
-     Positioned(
+        Positioned(
           top: 16,
           left: 12,
           right: 12,
@@ -764,36 +792,63 @@ class _StudioScreenState extends State<StudioScreen> {
                 ),
               ),
               const Spacer(),
-              GestureDetector(
-                onTap: () => _openMusicSheet(isDark: false),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              if (_isRecording)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   decoration: BoxDecoration(
-                    color: fbWhite,
+                    color: Colors.redAccent,
                     borderRadius: BorderRadius.circular(20),
-                    boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.music_note, color: fbBlue, size: 18),
+                      Icon(_isPaused ? Icons.pause : Icons.fiber_manual_record,
+                          color: fbWhite, size: 14),
                       const SizedBox(width: 6),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 140),
-                        child: Text(
-                          _selectedMusic?['title'] ?? 'Add Sound',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: fbText,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
+                      Text(
+                        _isUnlimitedMode
+                            ? '00:${_recordingSeconds.toString().padLeft(2, '0')}'
+                            : '00:${_recordingSeconds.toString().padLeft(2, '0')} / 00:${_maxReelSeconds.toString().padLeft(2, '0')}',
+                        style: const TextStyle(
+                          color: fbWhite,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
                         ),
                       ),
                     ],
                   ),
+                )
+              else
+                GestureDetector(
+                  onTap: () => _openMusicSheet(isDark: false),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: fbWhite,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.music_note, color: fbBlue, size: 18),
+                        const SizedBox(width: 6),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 140),
+                          child: Text(
+                            _selectedMusic?['title'] ?? 'Add Sound',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: fbText,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
               const Spacer(),
               Column(
                 children: [
@@ -845,7 +900,6 @@ class _StudioScreenState extends State<StudioScreen> {
               ),
             ],
           ),
-                  
         ),
         if (_countdownValue > 0)
           Center(
@@ -865,23 +919,6 @@ class _StudioScreenState extends State<StudioScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_isRecording)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.redAccent,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    '00:${_recordingSeconds.toString().padLeft(2, '0')} / 00:${_maxReelSeconds.toString().padLeft(2, '0')}',
-                    style: const TextStyle(
-                      color: fbWhite,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
               if (!_isRecording)
                 SizedBox(
                   height: 76,
@@ -939,27 +976,30 @@ class _StudioScreenState extends State<StudioScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  GestureDetector(
-                    onTap: _openGalleryChoiceSheet,
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: fbWhite, width: 1.5),
+                  if (!_isRecording)
+                    GestureDetector(
+                      onTap: _openGalleryChoiceSheet,
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: fbWhite, width: 1.5),
+                            ),
+                            child: const Icon(Icons.photo_library,
+                                color: fbWhite, size: 22),
                           ),
-                          child: const Icon(Icons.photo_library,
-                              color: fbWhite, size: 22),
-                        ),
-                        const SizedBox(height: 3),
-                        const Text('Gallery',
-                            style: TextStyle(color: fbWhite, fontSize: 11)),
-                      ],
-                    ),
-                  ),
+                          const SizedBox(height: 3),
+                          const Text('Gallery',
+                              style: TextStyle(color: fbWhite, fontSize: 11)),
+                        ],
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 48),
                   GestureDetector(
                     onTap: () =>
                         _startCapture(recordVideo: _isVideoCaptureMode),
@@ -974,17 +1014,34 @@ class _StudioScreenState extends State<StudioScreen> {
                       child: Container(
                         decoration: BoxDecoration(
                           color: _isVideoCaptureMode ? Colors.red : fbWhite,
-                          shape: _isRecording
-                              ? BoxShape.rectangle
-                              : BoxShape.circle,
-                          borderRadius: _isRecording
-                              ? BorderRadius.circular(10)
-                              : null,
+                          shape: BoxShape.circle,
                         ),
+                        child: _isRecording
+                            ? Icon(
+                                _isPaused ? Icons.play_arrow : Icons.pause,
+                                color: fbWhite,
+                                size: 34,
+                              )
+                            : null,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 44),
+                  if (_isRecording)
+                    GestureDetector(
+                      onTap: _stopVideoAndOpenEditor,
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: const BoxDecoration(
+                          color: fbBlue,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.check,
+                            color: fbWhite, size: 28),
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 48),
                 ],
               ),
               const SizedBox(height: 10),
@@ -1035,7 +1092,7 @@ class _StudioScreenState extends State<StudioScreen> {
                         ),
                       ],
                     ),
-                    if (_isVideoCaptureMode && !_isRecording)
+                    if (_isVideoCaptureMode && !_isRecording && !_isUnlimitedMode)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
                         child: Row(
@@ -1074,6 +1131,32 @@ class _StudioScreenState extends State<StudioScreen> {
       ],
     );
   }
+  TextStyle _getStyledOverlayText() {
+    FontWeight weight = FontWeight.bold;
+    FontStyle style = FontStyle.normal;
+    double spacing = 0.0;
+    List<Shadow>? shadows;
+    if (_textFontStyle == 'Classic') {
+      weight = FontWeight.w500;
+    } else if (_textFontStyle == 'Italic') {
+      style = FontStyle.italic;
+    } else if (_textFontStyle == 'Neon') {
+      spacing = 1.5;
+      shadows = [
+        Shadow(color: _overlayTextColor, blurRadius: 12),
+        Shadow(color: _overlayTextColor, blurRadius: 24),
+      ];
+    }
+    return TextStyle(
+      color: _overlayTextColor,
+      fontSize: _overlayTextSize,
+      fontWeight: weight,
+      fontStyle: style,
+      letterSpacing: spacing,
+      shadows: shadows,
+    );
+  }
+
   Widget _editorUI() {
     return Column(
       children: [
@@ -1107,20 +1190,16 @@ class _StudioScreenState extends State<StudioScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
-                onPressed: _isUploading ? null : _publish,
-                child: _isUploading
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          color: fbWhite,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Text(
-                        'Next',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
+                onPressed: () {
+                  setState(() {
+                    _isTypingOnScreen = false;
+                    _activeView = 'post_page';
+                  });
+                },
+                child: const Text(
+                  'Next',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
@@ -1188,28 +1267,56 @@ class _StudioScreenState extends State<StudioScreen> {
                             ),
                           ),
                         ),
-                      if (_overlayText.isNotEmpty)
+                      if (_isTypingOnScreen)
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: TextField(
+                              controller: _overlayTextController,
+                              autofocus: true,
+                              maxLines: null,
+                              textAlign: TextAlign.center,
+                              style: _getStyledOverlayText(),
+                              decoration: const InputDecoration(
+                                hintText: 'Type text here...',
+                                hintStyle: TextStyle(color: Colors.white70),
+                                border: InputBorder.none,
+                              ),
+                              onChanged: (val) =>
+                                  setState(() => _overlayText = val),
+                              onSubmitted: (_) =>
+                                  setState(() => _isTypingOnScreen = false),
+                            ),
+                          ),
+                        ),
+                      if (!_isTypingOnScreen && _overlayText.isNotEmpty)
                         Positioned(
                           left: _textOffset.dx,
                           top: _textOffset.dy,
                           child: GestureDetector(
                             onPanUpdate: (d) =>
                                 setState(() => _textOffset += d.delta),
-                            onTap: _openTextDialog,
+                            onTap: () {
+                              _overlayTextController.text = _overlayText;
+                              setState(() {
+                                _activeEditTab = 'Text';
+                                _isTypingOnScreen = true;
+                              });
+                            },
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 12, vertical: 6),
                               decoration: BoxDecoration(
-                                color: Colors.black54,
+                                color: _textBgMode == 0
+                                    ? Colors.transparent
+                                    : (_textBgMode == 1
+                                        ? Colors.black54
+                                        : fbWhite.withOpacity(0.85)),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 _overlayText,
-                                style: const TextStyle(
-                                  color: fbWhite,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                                style: _getStyledOverlayText(),
                               ),
                             ),
                           ),
@@ -1361,27 +1468,99 @@ class _StudioScreenState extends State<StudioScreen> {
       );
     }
     if (_activeEditTab == 'Text') {
-      return Row(
+      final List<String> fonts = List<String>.of({'Modern', 'Classic', 'Italic', 'Neon'}.toList());
+      final List<Color> textColors = List<Color>.of({
+        Colors.white,
+        Colors.black,
+        Colors.redAccent,
+        Colors.amber,
+        const Color(0xFF1877F2),
+        Colors.green,
+        Colors.pinkAccent,
+      }.toList());
+      return Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: fbBg,
-                foregroundColor: fbText,
-                elevation: 0,
+          Row(
+            children: [
+              ...fonts.map((f) {
+                final isSel = _textFontStyle == f;
+                return GestureDetector(
+                  onTap: () => setState(() => _textFontStyle = f),
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isSel ? fbBlue : fbBg,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      f,
+                      style: TextStyle(
+                        color: isSel ? fbWhite : fbText,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+              const Spacer(),
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: const Icon(Icons.format_color_fill, color: fbBlue, size: 20),
+                onPressed: () => setState(() => _textBgMode = (_textBgMode + 1) % 3),
               ),
-              onPressed: _openTextDialog,
-              icon: const Icon(Icons.edit, color: fbBlue),
-              label: Text(_overlayText.isEmpty
-                  ? 'Add Caption on Screen'
-                  : 'Edit Caption'),
-            ),
+              const SizedBox(width: 10),
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: Icon(
+                  _isTypingOnScreen ? Icons.check_circle : Icons.keyboard,
+                  color: fbBlue,
+                  size: 22,
+                ),
+                onPressed: () {
+                  _overlayTextController.text = _overlayText;
+                  setState(() => _isTypingOnScreen = !_isTypingOnScreen);
+                },
+              ),
+            ],
           ),
-          if (_overlayText.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.red),
-              onPressed: () => setState(() => _overlayText = ''),
-            ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              ...textColors.map((c) {
+                final isSel = _overlayTextColor == c;
+                return GestureDetector(
+                  onTap: () => setState(() => _overlayTextColor = c),
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: c,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isSel ? fbBlue : Colors.grey.shade400,
+                        width: isSel ? 2.5 : 1,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+              Expanded(
+                child: Slider(
+                  value: _overlayTextSize,
+                  min: 14,
+                  max: 42,
+                  activeColor: fbBlue,
+                  onChanged: (v) => setState(() => _overlayTextSize = v),
+                ),
+              ),
+            ],
+          ),
         ],
       );
     }
@@ -1412,15 +1591,19 @@ class _StudioScreenState extends State<StudioScreen> {
       ],
     );
   }
-
   Widget _editTabBtn(String label, IconData icon) {
     final bool isSel = _activeEditTab == label;
     return GestureDetector(
       onTap: () {
-        setState(() => _activeEditTab = label);
-        if (label == 'Text' && _overlayText.isEmpty) {
-          _openTextDialog();
-        }
+        setState(() {
+          _activeEditTab = label;
+          if (label == 'Text') {
+            _overlayTextController.text = _overlayText;
+            _isTypingOnScreen = true;
+          } else {
+            _isTypingOnScreen = false;
+          }
+        });
       },
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1440,33 +1623,223 @@ class _StudioScreenState extends State<StudioScreen> {
     );
   }
 
-  void _openTextDialog() {
-    final c = TextEditingController(text: _overlayText);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: fbWhite,
-        title: const Text('Add Caption', style: TextStyle(color: fbText)),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Write something...'),
+  Widget _postPageUI() {
+    final user = _supabase.auth.currentUser;
+    final authorName = user?.userMetadata?['full_name'] ?? user?.email ?? 'NB Tok Creator';
+    return Column(
+      children: [
+        Container(
+          color: fbWhite,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back_ios_new, color: fbText, size: 20),
+                onPressed: () => setState(() => _activeView = 'editor'),
+              ),
+              const Expanded(
+                child: Text(
+                  'Create Post',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: fbText,
+                  ),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: fbBlue,
+                  foregroundColor: fbWhite,
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                onPressed: _isUploading ? null : _publish,
+                child: _isUploading
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          color: fbWhite,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Text(
+                        'Post',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      ),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+        const Divider(height: 1),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 22,
+                      backgroundColor: fbBlue,
+                      child: Icon(Icons.person, color: fbWhite),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            authorName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: fbText,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          GestureDetector(
+                            onTap: _openPrivacySheet,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: fbBg,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _selectedPrivacy == 'Only Me'
+                                        ? Icons.lock
+                                        : (_selectedPrivacy == 'Followers'
+                                            ? Icons.group
+                                            : Icons.public),
+                                    size: 14,
+                                    color: fbBlue,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '$_selectedPrivacy ▼',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: fbText,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _postCaptionController,
+                        maxLines: 5,
+                        style: const TextStyle(fontSize: 16, color: fbText),
+                        decoration: const InputDecoration(
+                          hintText:
+                              'Write a caption, #hashtags, or @mention friends...',
+                          hintStyle: TextStyle(color: Colors.grey),
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: 96,
+                        height: 128,
+                        color: Colors.black,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColorFiltered(
+                              colorFilter: _brightnessFilter(),
+                              child: ColorFiltered(
+                                colorFilter: _effectFilter(),
+                                child: _isVideo &&
+                                        _videoController != null &&
+                                        _videoController!.value.isInitialized
+                                    ? VideoPlayer(_videoController!)
+                                    : (_mediaFile != null
+                                        ? Image.file(_mediaFile!, fit: BoxFit.cover)
+                                        : const SizedBox()),
+                              ),
+                            ),
+                            if (_isVideo)
+                              const Center(
+                                child: Icon(Icons.play_circle_fill,
+                                    color: fbWhite, size: 32),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ActionChip(
+                      backgroundColor: fbBg,
+                      avatar: const Icon(Icons.alternate_email,
+                          size: 16, color: fbBlue),
+                      label: const Text('Mention Friends',
+                          style: TextStyle(color: fbText, fontSize: 12)),
+                      onPressed: () {
+                        _postCaptionController.text =
+                            '${_postCaptionController.text} @';
+                        _postCaptionController.selection =
+                            TextSelection.fromPosition(
+                          TextPosition(
+                              offset: _postCaptionController.text.length),
+                        );
+                      },
+                    ),
+                    ActionChip(
+                      backgroundColor: fbBg,
+                      avatar: const Icon(Icons.tag, size: 16, color: fbBlue),
+                      label: const Text('#Trending',
+                          style: TextStyle(color: fbText, fontSize: 12)),
+                      onPressed: () {
+                        _postCaptionController.text =
+                            '${_postCaptionController.text} #NBTok ';
+                      },
+                    ),
+                    ActionChip(
+                      backgroundColor: fbBg,
+                      avatar: const Icon(Icons.music_note,
+                          size: 16, color: fbBlue),
+                      label: Text(
+                        _selectedMusic?['title'] ?? 'Add Sound',
+                        style: const TextStyle(color: fbText, fontSize: 12),
+                      ),
+                      onPressed: () => _openMusicSheet(isDark: false),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: fbBlue),
-            onPressed: () {
-              setState(() => _overlayText = c.text.trim());
-              Navigator.pop(ctx);
-            },
-            child: const Text('Done', style: TextStyle(color: fbWhite)),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
