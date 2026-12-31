@@ -1076,6 +1076,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+    void _openPaymentPage() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const PayoutSetupScreen()),
+    ).then((_) => _loadData());
+  }
+
   void _openWalletPage() {
     final bool isOwner = _contact.toLowerCase().trim() == 'sadheartmy@gmail.com';
     final double followerEarn =
@@ -1170,6 +1177,101 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 12),
               _monetizationToolCard(
                 icon: Icons.people_alt_rounded,
+                iconColor: fbBlue,
+                title: 'Followers Bonus',
+                subtitle: 'Earn \$0.001 per follower • Min \$10.00 withdraw',
+                unlocked: eligibleFollowers,
+                actionLabel: eligibleFollowers ? 'Withdraw' : 'Locked',
+                onAction: eligibleFollowers
+                    ? () {
+                        if (followerEarn < 10.0) {
+                          _snack('Minimum \$10.00 USD required to withdraw Followers Bonus.', error: true);
+                        } else {
+                          Navigator.pop(ctx);
+                          _openPaymentPage();
+                        }
+                      }
+                    : null,
+                criteriaWidgets: [
+                  _criteriaBar('Followers', _followers, 20),
+                  _criteriaBar('Original Posts', _originalPostsCount, 3),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _monetizationToolCard(
+                icon: Icons.trending_up_rounded,
+                iconColor: Colors.purple,
+                title: 'Content Monetization',
+                subtitle: 'In-stream video & reels rewards • Min \$100.00 withdraw',
+                unlocked: eligibleContent,
+                actionLabel: _contentMonetizationApplied
+                    ? 'Active'
+                    : (eligibleContent ? 'Set Up' : 'Not Eligible'),
+                onAction: (eligibleContent && !_contentMonetizationApplied)
+                    ? () => _showContentMonetizationSetup(setS)
+                    : null,
+                criteriaWidgets: [
+                  _criteriaBar('Followers', _followers, 5000),
+                  _criteriaBar('Watch Time (60d mins)', _watchMinutes60d, 60000),
+                  _criteriaBar('Video Views', _totalViews, 150000),
+                  _criteriaBar('Original Videos', _originalPostsCount, 10),
+                  _criteriaCheck('Monetization Policy Compliance', _isPolicyHealthy),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _monetizationToolCard(
+                icon: Icons.diamond_rounded,
+                iconColor: Colors.cyan.shade700,
+                title: 'Diamond Gifts',
+                subtitle: 'Receive virtual gifts on videos & live • $_diamonds Diamonds',
+                unlocked: eligibleDiamonds,
+                actionLabel: eligibleDiamonds ? 'View' : 'Locked',
+                onAction: eligibleDiamonds
+                    ? () {
+                        Navigator.pop(ctx);
+                        _openPaymentPage();
+                      }
+                    : null,
+                criteriaWidgets: [
+                  if (isOwner) ...[
+                    const Text(
+                      'Owner Control: Followers Threshold',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: fbBlue),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      children: [0, 100, 500, 1000].map<Widget>((lim) {
+                        final sel = _liveMinFollowers == lim;
+                        return ChoiceChip(
+                          label: Text('$lim'),
+                          selected: sel,
+                          selectedColor: fbBlue,
+                          labelStyle: TextStyle(color: sel ? fbWhite : fbText, fontWeight: FontWeight.w700),
+                          onSelected: (_) async {
+                            final prefs = await SharedPreferences.getInstance();
+                            await prefs.setInt('nb_live_min_followers', lim);
+                            setS(() => _liveMinFollowers = lim);
+                            setState(() => _liveMinFollowers = lim);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  _criteriaBar('Followers', _followers, _liveMinFollowers == 0 ? 1 : _liveMinFollowers),
+                  _criteriaBar('Original Videos', _originalPostsCount, 5),
+                  _criteriaCheck('18+ Age Requirement', _is18Plus),
+                  _criteriaCheck('Payout Account Connected', hasPayout),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _monetizationToolCard({
     required IconData icon,
     required Color iconColor,
