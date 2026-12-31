@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_screen.dart';
 import 'profile_screen.dart';
 import 'payout_setup_screen.dart';
+import 'settings_extra_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -657,26 +658,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _tile(Icons.insights_rounded, Colors.purple, 'Creator Dashboard', 'Analytics • Content • Community • Monetize', _openProfessionalDashboardPage),
                 _tile(Icons.account_balance_wallet_rounded, Colors.amber.shade800, 'Monetization & Payouts', '$_followers Followers • $_diamonds Diamonds', _openWalletPage),
                 _tile(Icons.credit_card_rounded, Colors.green, 'Payout Account Setup', _savedPayment, _openPaymentPage),
-                _tile(Icons.person_rounded, Colors.teal, 'Profile & Personal Details', '$_fullName • $_contact', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()))),
-                _tile(Icons.verified_rounded, fbBlue, 'NB Tok Verified', _isVerified ? 'Active Blue Tick' : 'Apply for Blue Tick', () => _snack('Official verification active in Play Store release.')),
-                _tile(Icons.lock_person_rounded, Colors.indigo, 'Privacy & Profile Lock', _profileLocked ? 'Profile Locked' : _privacy, () async {
-                  final prefs = await SharedPreferences.getInstance();
-                  setState(() => _profileLocked = !_profileLocked);
-                  await prefs.setBool('nb_profile_locked', _profileLocked);
-                  _snack(_profileLocked ? 'Profile Locked' : 'Profile Unlocked');
-                }),
-                _tile(Icons.language_rounded, Colors.lightBlue, 'App Language', _language, () async {
-                  final next = _language == 'English' ? 'Nepali' : 'English';
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setString('nb_language', next);
-                  setState(() => _language = next);
-                }),
-                _tile(Icons.logout_rounded, Colors.red, 'Log Out', 'Sign out from this device', () async {
-                  await _supabase.auth.signOut();
-                  if (!mounted) return;
-                  Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const AuthScreen()), (_) => false);
-                }),
-              ],
+                                SettingsExtraSection(
+                  fullName: _fullName,
+                  contact: _contact,
+                  isVerified: _isVerified,
+                  profileLocked: _profileLocked,
+                  privacy: _privacy,
+                  language: _language,
+                  onRefreshParent: _loadData,
+                ),
+
             ),
     );
   }
