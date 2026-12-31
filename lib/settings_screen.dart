@@ -667,8 +667,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   language: _language,
                   onRefreshParent: _loadData,
                 ),
+              ],
+            
 
-            ),
+       ),
     );
   }
 }
