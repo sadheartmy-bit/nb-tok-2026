@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'public_profile_screen.dart';
+import 'diamond_gift_sheet.dart';
 
 class CommentsSheet extends StatefulWidget {
   final String postId;
@@ -64,8 +65,9 @@ class _CommentsSheetState extends State<CommentsSheet> {
 
       if (userIds.isNotEmpty) {
         final profRes = await _supabase
-            .from('profiles')
-            .select('id, username, full_name, avatar_url, bio, is_professional, is_verified')
+            .from('profiles') 
+
+            .select('id, username, full_name, avatar_url, bio, is_professional, is_verified  diamonds')
             .inFilter('id', userIds);
 
         _profiles = {
