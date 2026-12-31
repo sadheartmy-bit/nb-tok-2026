@@ -28,7 +28,7 @@ jobs:
           flutter create . --org com.nbtok --project-name nb_tok
           flutter pub get
 
-            - name: Setup Android Keystore & Release Signing
+                - name: Setup Android Keystore & Release Signing
         env:
           KEYSTORE_B64: ${{ secrets.NBTOK_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.NBTOK_KEYSTORE_PASS }}
@@ -37,14 +37,7 @@ jobs:
           echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > android/key/nbtok-release.jks
           CLEAN_PASS=$(echo "$KEYSTORE_PASS" | tr -d '[:space:]')
           if [ -z "$CLEAN_PASS" ]; then CLEAN_PASS="nbtok2026secure"; fi
-
-          cat << EOF > android/key.properties
-          storePassword=$CLEAN_PASS
-          keyPassword=$CLEAN_PASS
-          keyAlias=nbtok
-          storeFile=../key/nbtok-release.jks
-          EOF
-
+          printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=nbtok\nstoreFile=../key/nbtok-release.jks\n" "$CLEAN_PASS" "$CLEAN_PASS" > android/key.properties
 
           python3 -c '
           import pathlib
