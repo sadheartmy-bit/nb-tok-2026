@@ -29,17 +29,16 @@ jobs:
           flutter pub get
 
       - name: Setup Android Keystore & Release Signing
+        env:
+          KEYSTORE_B64: ${{ secrets.NBTOK_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.NBTOK_KEYSTORE_PASS }}
         run: |
           mkdir -p android/key
-          if [ -n "${{ secrets.NBTOK_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.NBTOK_KEYSTORE_BASE64 }}" | base64 -d > android/key/nbtok-release.jks
-          else
-            keytool -genkey -v -keystore android/key/nbtok-release.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias nbtok -storepass nbtok2026secure -keypass nbtok2026secure -dname "CN=NB Tok, OU=Mobile, O=NB Tok, L=Kathmandu, S=Bagmati, C=NP"
-          fi
+          echo "$KEYSTORE_B64" | base64 -d > android/key/nbtok-release.jks
 
-          cat << 'EOF' > android/key.properties
-          storePassword=nbtok2026secure
-          keyPassword=nbtok2026secure
+          cat << EOF > android/key.properties
+          storePassword=$KEYSTORE_PASS
+          keyPassword=$KEYSTORE_PASS
           keyAlias=nbtok
           storeFile=../key/nbtok-release.jks
           EOF
@@ -114,16 +113,3 @@ jobs:
         with:
           name: nb-tok-playstore-aab
           path: build/app/outputs/bundle/release/app-release.aab
-
-      - name: Save Keystore Backup (Keep Safe!)
-        if: env.HAS_SECRET != 'true'
-        env:
-          HAS_SECRET: ${{ secrets.NBTOK_KEYSTORE_BASE64 != '' }}
-        run: |
-          base64 -w 0 android/key/nbtok-release.jks > android/key/NBTOK_KEYSTORE_BASE64.txt
-
-      - name: Upload Keystore Backup
-        uses: actions/upload-artifact@v4
-        with:
-          name: nbtok-keystore-backup
-          path: android/key/
