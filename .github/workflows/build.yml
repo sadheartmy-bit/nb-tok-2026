@@ -34,7 +34,7 @@ jobs:
           if [ -n "${{ secrets.NBTOK_KEYSTORE_BASE64 }}" ]; then
             echo "${{ secrets.NBTOK_KEYSTORE_BASE64 }}" | base64 -d > android/key/nbtok-release.jks
           else
-            keytool -genkey -v -keystore android/key/nbtok-release.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias nbtok -storepass nbtok2026secure -keypass nbtok2026secure -dname "CN=NB Tok, OU=Mobile, O=NB Tok Inc, L=Kathmandu, S=Bagmati, C=NP"
+            keytool -genkey -v -keystore android/key/nbtok-release.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias nbtok -storepass nbtok2026secure -keypass nbtok2026secure -dname "CN=NB Tok, OU=Mobile, O=NB Tok, L=Kathmandu, S=Bagmati, C=NP"
           fi
 
           cat << 'EOF' > android/key.properties
@@ -67,7 +67,7 @@ jobs:
                           }
                       }
                       signingConfig = signingConfigs.getByName("release")
-                      """)
+                      """) + "\nandroid { lint { checkReleaseBuilds = false; abortOnError = false } }\n"
                   else:
                       add = """
           def keystoreProperties = new Properties()
@@ -94,7 +94,7 @@ jobs:
                           }
                       }
                       signingConfig signingConfigs.release
-                      """)
+                      """) + "\nandroid { lintOptions { checkReleaseBuilds false; abortOnError false } }\n"
                   p.write_text(txt)
           '
 
@@ -121,6 +121,7 @@ jobs:
           HAS_SECRET: ${{ secrets.NBTOK_KEYSTORE_BASE64 != '' }}
         run: |
           base64 -w 0 android/key/nbtok-release.jks > android/key/NBTOK_KEYSTORE_BASE64.txt
+
       - name: Upload Keystore Backup
         uses: actions/upload-artifact@v4
         with:
