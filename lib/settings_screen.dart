@@ -1270,7 +1270,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         },
       ),
     );
-  }
+  
 
   Widget _monetizationToolCard({
     required IconData icon,
