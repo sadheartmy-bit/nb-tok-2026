@@ -704,6 +704,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           SizedBox(height: 6),
                           Text('Posts', style: TextStyle(fontWeight: FontWeight.w700, color: fbText)),
                         ],
+                                              ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Total Views', style: TextStyle(fontSize: 12.5, color: Colors.grey)),
+                          Text('$_totalViews', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: fbText)),
+                          const SizedBox(height: 6),
+                          Text(
+                            '$_originalPostsCount original posts • $_watchMinutes60d mins watch time',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.grey.shade700),
+                          ),
+                          const SizedBox(height: 8),
+                          GestureDetector(
+                            onTap: () => _openContentDetailPage(),
+                            child: const Text(
+                              'See All Content & Insights →',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: fbBlue),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   void _openAnalyticsDetailPage() {
     final int reach = (_totalViews * 0.74).round();
     final int nonFollowerPct = _followers > 0
