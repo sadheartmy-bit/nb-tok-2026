@@ -163,12 +163,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             type == 'like' ||
             type == 'comment') &&
         actorId.isNotEmpty) {
-      Navigator.push(
+            Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => PublicProfileScreen(targetUserId: actorId),
+          builder: (_) => PublicProfileScreen(userId: actorId),
         ),
       );
+
       return;
     }
 
@@ -197,7 +198,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  }
+  
   @override
   Widget build(BuildContext context) {
     final items = _filteredNotifications;
