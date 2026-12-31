@@ -1064,6 +1064,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(8),
                                     ),
+                                  ),
+
                                     onPressed: () {
                                       showModalBottomSheet(
                                         context: context,
