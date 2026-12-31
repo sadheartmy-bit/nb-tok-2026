@@ -1,4 +1,4 @@
-name: Build NB Tok Release & AAB
+name: Build NB Tok Production
 
 on:
   push:
@@ -9,89 +9,48 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Flutter
+      - name: Setup Flutter Stable
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
 
-      - name: Create Android files & Get packages
+      - name: Generate Android Platform & Fetch Packages
         run: |
           flutter create . --org com.nbtok --project-name nb_tok
           flutter pub get
 
-                - name: Setup Android Keystore & Release Signing
+      - name: Configure Permanent Release Keystore
         env:
           KEYSTORE_B64: ${{ secrets.NBTOK_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.NBTOK_KEYSTORE_PASS }}
         run: |
           mkdir -p android/key
           echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > android/key/nbtok-release.jks
-          CLEAN_PASS=$(echo "$KEYSTORE_PASS" | tr -d '[:space:]')
-          if [ -z "$CLEAN_PASS" ]; then CLEAN_PASS="nbtok2026secure"; fi
-          printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=nbtok\nstoreFile=../key/nbtok-release.jks\n" "$CLEAN_PASS" "$CLEAN_PASS" > android/key.properties
+          PASS=$(echo "$KEYSTORE_PASS" | tr -d '[:space:]')
+          if [ -z "$PASS" ]; then PASS="nbtok2026secure"; fi
+          echo "storePassword=$PASS" > android/key.properties
+          echo "keyPassword=$PASS" >> android/key.properties
+          echo "keyAlias=nbtok" >> android/key.properties
+          echo "storeFile=../key/nbtok-release.jks" >> android/key.properties
 
-          python3 -c '
-          import pathlib
-          for p in [pathlib.Path("android/app/build.gradle"), pathlib.Path("android/app/build.gradle.kts")]:
-              if p.exists():
-                  txt = p.read_text()
-                  if p.name.endswith(".kts"):
-                      add = """
-          import java.util.Properties
-          import java.io.FileInputStream
-          val keystoreProperties = Properties()
-          val keystorePropertiesFile = rootProject.file("key.properties")
-          if (keystorePropertiesFile.exists()) { keystoreProperties.load(FileInputStream(keystorePropertiesFile)) }
-          """
-                      txt = add + txt.replace("signingConfig = signingConfigs.getByName(\"debug\")", """
-                      signingConfigs {
-                          create("release") {
-                              keyAlias = keystoreProperties.getProperty("keyAlias")
-                              keyPassword = keystoreProperties.getProperty("keyPassword")
-                              storeFile = file(keystoreProperties.getProperty("storeFile"))
-                              storePassword = keystoreProperties.getProperty("storePassword")
-                          }
-                      }
-                      signingConfig = signingConfigs.getByName("release")
-                      """) + "\nandroid { lint { checkReleaseBuilds = false; abortOnError = false } }\n"
-                  else:
-                      add = """
-          def keystoreProperties = new Properties()
-          def keystorePropertiesFile = rootProject.file("key.properties")
-          if (keystorePropertiesFile.exists()) { keystoreProperties.load(new FileInputStream(keystorePropertiesFile)) }
-          """
-                      txt = add + txt.replace("signingConfig = signingConfigs.debug", """
-                      signingConfigs {
-                          release {
-                              keyAlias keystoreProperties["keyAlias"]
-                              keyPassword keystoreProperties["keyPassword"]
-                              storeFile file(keystoreProperties["storeFile"])
-                              storePassword keystoreProperties["storePassword"]
-                          }
-                      }
-                      signingConfig signingConfigs.release
-                      """).replace("signingConfig signingConfigs.debug", """
-                      signingConfigs {
-                          release {
-                              keyAlias keystoreProperties["keyAlias"]
-                              keyPassword keystoreProperties["keyPassword"]
-                              storeFile file(keystoreProperties["storeFile"])
-                              storePassword keystoreProperties["storePassword"]
-                          }
-                      }
-                      signingConfig signingConfigs.release
-                      """) + "\nandroid { lintOptions { checkReleaseBuilds false; abortOnError false } }\n"
-                  p.write_text(txt)
-          '
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i '1i import java.util.Properties\nimport java.io.FileInputStream\nval ksProps = Properties()\nval ksFile = rootProject.file("key.properties")\nif (ksFile.exists()) { ksProps.load(FileInputStream(ksFile)) }' android/app/build.gradle.kts
+            sed -i 's/signingConfig = signingConfigs.getByName("debug")/signingConfigs { create("release") { keyAlias = ksProps.getProperty("keyAlias"); keyPassword = ksProps.getProperty("keyPassword"); storeFile = file(ksProps.getProperty("storeFile")); storePassword = ksProps.getProperty("storePassword") } }\n            signingConfig = signingConfigs.getByName("release")/' android/app/build.gradle.kts
+            echo 'android { lint { checkReleaseBuilds = false; abortOnError = false } }' >> android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            sed -i '1i def ksProps = new Properties()\ndef ksFile = rootProject.file("key.properties")\nif (ksFile.exists()) { ksProps.load(new FileInputStream(ksFile)) }' android/app/build.gradle
+            sed -i 's/signingConfig signingConfigs.debug/signingConfigs { release { keyAlias ksProps["keyAlias"]; keyPassword ksProps["keyPassword"]; storeFile file(ksProps["storeFile"]); storePassword ksProps["storePassword"] } }\n            signingConfig signingConfigs.release/' android/app/build.gradle
+            echo 'android { lintOptions { checkReleaseBuilds false; abortOnError false } }' >> android/app/build.gradle
+          fi
 
       - name: Build Signed Release APK & Play Store AAB
         run: |
