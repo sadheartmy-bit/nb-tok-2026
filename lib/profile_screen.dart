@@ -2,11 +2,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'studio_screen.dart';
 import 'social_screen.dart';
 import 'settings_screen.dart';
 import 'music_picker_sheet.dart';
-
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -28,6 +28,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isLoading = true;
 
   bool _isProMode = false;
+  bool _isVerified = false;
   double _walletBalance = 0.0;
 
   String? get _userId => _supabase.auth.currentUser?.id;
@@ -41,11 +42,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   double _calculateFollowerBalance(int followers) {
     if (followers < 20) return 0.0;
-    final rate = followers >= 100 ? 0.02 : 0.01;
-    return followers * rate;
+    return (followers - 20) * 0.001;
   }
 
   Future<void> _loadProfileData() async {
+    final prefs = await SharedPreferences.getInstance();
     if (_userId == null) return;
     setState(() => _isLoading = true);
     try {
@@ -75,8 +76,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final followerCount = fList.length;
 
       bool proEnabled = (profRes?['is_professional_mode'] ?? false) == true;
-      bool proNotified =
-          (profRes?['pro_unlock_notified'] ?? false) == true;
+      bool proNotified = (profRes?['pro_unlock_notified'] ?? false) == true;
 
       final savedBalance =
           double.tryParse((profRes?['balance'] ?? 0).toString()) ?? 0.0;
@@ -100,6 +100,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
         });
       }
 
+      final bool isOwner =
+          (_userEmail?.toLowerCase().trim() == 'sadheartmy@gmail.com');
+      final String? expiryStr = prefs.getString('nb_verified_until');
+      bool verifiedActive = isOwner || (profRes?['is_verified'] == true);
+      if (!isOwner && expiryStr != null && expiryStr.isNotEmpty) {
+        final expiryDt = DateTime.tryParse(expiryStr);
+        if (expiryDt != null && DateTime.now().isBefore(expiryDt)) {
+          verifiedActive = true;
+        } else {
+          verifiedActive = false;
+          await prefs.setBool('nb_is_verified', false);
+        }
+      }
+
       if (mounted) {
         setState(() {
           _profile = profRes;
@@ -107,24 +121,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _followersList = fList;
           _followingList = List<Map<String, dynamic>>.from(followingRes);
           _isProMode = proEnabled;
+          _isVerified = verifiedActive;
           _walletBalance = effectiveBalance;
           _isLoading = false;
         });
+      }
 
-        if (followerCount >= 20 && !proNotified) {
-          await _supabase.from('profiles').upsert({
-            'id': _userId!,
-            'email': _userEmail,
-            'pro_unlock_notified': true,
-          });
-          if (mounted) _showProUnlockedDialog();
-        }
+      if (followerCount >= 20 && !proNotified) {
+        await _supabase.from('profiles').upsert({
+          'id': _userId!,
+          'email': _userEmail,
+          'pro_unlock_notified': true,
+        });
+        if (mounted) _showProUnlockedDialog();
       }
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-
   void _showProUnlockedDialog() {
     showDialog(
       context: context,
@@ -143,7 +157,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
         content: const Text(
-          'Congratulations! You have reached 20 followers on NB Tok Global. Your Professional Mode is now ON automatically, and you are now eligible to earn money from followers balance.',
+          'Congratulations! You have reached 20 followers on NB Tok Global. Your Professional Mode is now ON automatically!',
           style: TextStyle(fontSize: 15, height: 1.4),
         ),
         actions: [
@@ -187,7 +201,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _loadProfileData();
   }
 
-    Future<void> _pickNoteSong() async {
+  Future<void> _pickNoteSong() async {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -205,7 +219,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  
   void _openProfileMenuSheet() {
     final count = _followersList.length;
     final unlocked = count >= 20;
@@ -302,7 +315,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
-
   void _openCreatorDashboardSheet() {
     final count = _followersList.length;
     if (!_isProMode || count < 20) {
@@ -310,8 +322,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Creator Tools Locked'),
-          content: Text(
-            'Professional Mode unlocks automatically when you reach 20 followers. You will earn balance as your followers grow.\n\nCurrent followers: $count / 20',
+          content: const Text(
+            'Professional Mode unlocks automatically when you reach 20 followers. You will earn balance as your followers grow!',
           ),
           actions: [
             TextButton(
@@ -453,12 +465,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Navigator.pop(ctx);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(
-                                   builder: (_) => const SettingsScreen(),
-
-                 
-
-                  ),
+                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
                 );
               },
             ),
@@ -550,6 +557,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
+
   void _openFollowListSheet({required bool showFollowers}) {
     showModalBottomSheet(
       context: context,
@@ -643,498 +651,498 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: Colors.white,
-        body: Center(child: CircularProgressIndicator()),
-      );
-    }
-
     final displayName =
-        (_profile?['full_name'] ?? _userEmail ?? 'NB Tok Creator').toString();
+        (_profile?['full_name'] ?? _userEmail?.split('@').first ?? 'User')
+            .toString();
     final bio = (_profile?['bio'] ?? '').toString();
+    final avatarUrl = (_profile?['avatar_url'] ?? '').toString();
+    final coverUrl = (_profile?['cover_url'] ?? '').toString();
     final city = (_profile?['city'] ?? '').toString();
     final hometown = (_profile?['hometown'] ?? '').toString();
     final work = (_profile?['work'] ?? '').toString();
-    final coverUrl = _profile?['cover_url'];
-    final avatarUrl = _profile?['avatar_url'];
 
     final filteredPosts = _myPosts.where((p) {
+      if (_selectedSubTab == 'Photos') return p['image_url'] != null;
       if (_selectedSubTab == 'Reels') {
-        return p['post_type'] == 'reel' || p['video_url'] != null;
-      }
-      if (_selectedSubTab == 'Photos') {
-        return p['image_url'] != null;
+        return p['video_url'] != null || p['is_reel'] == true;
       }
       return true;
     }).toList();
 
     return Scaffold(
       backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0.5,
+        foregroundColor: const Color(0xFF050505),
+        title: Row(
+          children: [
+            Flexible(
+              child: Text(
+                displayName,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+              ),
+            ),
+            if (_isVerified) ...[
+              const SizedBox(width: 5),
+              const Icon(Icons.verified, color: Color(0xFF1877F2), size: 18),
+            ],
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon:
+                const Icon(Icons.insights_rounded, color: Color(0xFF1877F2)),
+            onPressed: _openCreatorDashboardSheet,
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings_rounded),
+            onPressed: _openSettingsScreen,
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: _loadProfileData,
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  height: 225,
-                  width: double.infinity,
-                  color: Colors.grey.shade300,
-                  child: coverUrl != null && coverUrl.toString().isNotEmpty
-                      ? Image.network(coverUrl, fit: BoxFit.cover)
-                      : Container(
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [Color(0xFF2C5364), Color(0xFF0F2027)],
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          height: 170,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDFE3EE),
+                            image: coverUrl.isNotEmpty
+                                ? DecorationImage(
+                                    image: NetworkImage(coverUrl),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
+                          ),
+                        ),
+                        Positioned(
+                          right: 12,
+                          bottom: 12,
+                          child: InkWell(
+                            onTap: () => _uploadProfileImage(isCover: true),
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: const Icon(Icons.camera_alt, size: 18),
                             ),
                           ),
                         ),
-                ),
-                Positioned(
-                  top: MediaQuery.of(context).padding.top + 8,
-                  left: 12,
-                  right: 12,
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.menu,
-                            color: Colors.white, size: 28),
-                        onPressed: _openProfileMenuSheet,
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Text(
-                          'For you',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      CircleAvatar(
-                        radius: 18,
-                        backgroundColor: Colors.black54,
-                        child: IconButton(
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.search,
-                              color: Colors.white, size: 20),
-                                                    onPressed: () =>
-                              _openFollowListSheet(showFollowers: true),
-
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      CircleAvatar(
-                        radius: 18,
-                        backgroundColor: Colors.black54,
-                        child: IconButton(
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.more_horiz,
-                              color: Colors.white, size: 20),
-                          onPressed: _openProfileMenuSheet,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  bottom: 12,
-                  right: 12,
-                  child: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: Colors.white,
-                    child: IconButton(
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.camera_alt,
-                          color: Colors.black87, size: 19),
-                      onPressed: () => _uploadProfileImage(isCover: true),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: -62,
-                  child: Column(
-                    children: [
-                      GestureDetector(
-                        onTap: _pickNoteSong,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 6),
-                          margin: const EdgeInsets.only(bottom: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Colors.black26,
-                                blurRadius: 6,
-                                offset: Offset(0, 2),
+                        Positioned(
+                          left: 16,
+                          bottom: -48,
+                          child: Stack(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: CircleAvatar(
+                                  radius: 50,
+                                  backgroundColor: const Color(0xFF1877F2),
+                                  backgroundImage: avatarUrl.isNotEmpty
+                                      ? NetworkImage(avatarUrl)
+                                      : null,
+                                  child: avatarUrl.isEmpty
+                                      ? Text(
+                                          displayName[0].toUpperCase(),
+                                          style: const TextStyle(
+                                            fontSize: 34,
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                              ),
+                              Positioned(
+                                right: 2,
+                                bottom: 2,
+                                child: InkWell(
+                                  onTap: () =>
+                                      _uploadProfileImage(isCover: false),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(6),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE4E6EB),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child:
+                                        const Icon(Icons.camera_alt, size: 16),
+                                  ),
+                                ),
                               ),
                             ],
                           ),
-                          child: Text(
-                            _songNote,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: Colors.black87,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
                         ),
-                      ),
-                      Stack(
-                        children: [
-                          CircleAvatar(
-                            radius: 62,
-                            backgroundColor: Colors.white,
-                            child: CircleAvatar(
-                              radius: 58,
-                              backgroundColor: const Color(0xFF1877F2),
-                              backgroundImage: avatarUrl != null &&
-                                      avatarUrl.toString().isNotEmpty
-                                  ? NetworkImage(avatarUrl)
-                                  : null,
-                              child: avatarUrl == null ||
-                                      avatarUrl.toString().isEmpty
-                                  ? const Icon(Icons.person,
-                                      size: 56, color: Colors.white)
-                                  : null,
-                            ),
-                          ),
-                          Positioned(
-                            bottom: 2,
-                            right: 2,
-                            child: CircleAvatar(
-                              radius: 18,
-                              backgroundColor: const Color(0xFFE4E6EB),
-                              child: IconButton(
-                                padding: EdgeInsets.zero,
-                                icon: const Icon(Icons.camera_alt,
-                                    size: 18, color: Colors.black87),
-                                onPressed: () =>
-                                    _uploadProfileImage(isCover: false),
+                        Positioned(
+                          left: 105,
+                          bottom: -14,
+                          child: InkWell(
+                            onTap: _pickNoteSong,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Colors.black12,
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
+                              child: Text(
+                                _songNote,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 70),
-            Center(
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        displayName,
-                        style: const TextStyle(
-                          fontSize: 23,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF050505),
-                        ),
-                      ),
-                      if (_isProMode) ...[
-                        const SizedBox(width: 5),
-                        const Icon(
-                          Icons.verified,
-                          color: Color(0xFF1877F2),
-                          size: 20,
                         ),
                       ],
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    _isProMode ? 'Digital creator' : 'Personal profile',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF65676B),
-                      fontWeight: FontWeight.w500,
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      InkWell(
-                        onTap: () =>
-                            _openFollowListSheet(showFollowers: true),
-                        child: Text(
-                          '${_followersList.length} followers',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14.5,
-                            color: Color(0xFF050505),
+                    const SizedBox(height: 56),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  displayName,
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              if (_isVerified) ...[
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.verified,
+                                  color: Color(0xFF1877F2),
+                                  size: 20,
+                                ),
+                              ],
+                            ],
                           ),
-                        ),
-                      ),
-                      const Text('  •  ',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      InkWell(
-                        onTap: () =>
-                            _openFollowListSheet(showFollowers: false),
-                        child: Text(
-                          '${_followingList.length} following',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14.5,
-                            color: Color(0xFF050505),
+                          if (_isProMode)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 3),
+                              child: Text(
+                                'Digital creator • Professional Mode',
+                                style: TextStyle(
+                                  color: Color(0xFF1877F2),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                          if (bio.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                bio,
+                                style: const TextStyle(fontSize: 15),
+                              ),
+                            ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF1877F2),
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const StudioScreen(),
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.add_circle_outline),
+                                  label: const Text('Add to story'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: _openEditProfileDialog,
+                                  icon: const Icon(Icons.edit),
+                                  label: const Text('Edit profile'),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              IconButton(
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFFF0F2F5),
+                                ),
+                                onPressed: _openProfileMenuSheet,
+                                icon: const Icon(Icons.more_horiz),
+                              ),
+                            ],
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            if (bio.isNotEmpty)
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                child: Text(
-                  bio,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    color: Color(0xFF050505),
-                  ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF1877F2),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: _openCreatorDashboardSheet,
-                      icon: Icon(
-                        _isProMode ? Icons.bar_chart_rounded : Icons.lock_outline,
-                        size: 20,
-                      ),
-                      label: const Text(
-                        'Dashboard',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFE7F3FF),
+                                foregroundColor: const Color(0xFF1877F2),
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: _openCreatorDashboardSheet,
+                              icon: const Icon(Icons.insights_rounded),
+                              label: Text(
+                                _isProMode
+                                    ? 'Creator Dashboard • \$${_walletBalance.toStringAsFixed(2)}'
+                                    : 'Professional Mode (${_followersList.length}/20 Followers)',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              InkWell(
+                                onTap: () =>
+                                    _openFollowListSheet(showFollowers: true),
+                                child: Text(
+                                  '${_followersList.length} Followers',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ),
+                              const Text('  •  '),
+                              InkWell(
+                                onTap: () =>
+                                    _openFollowListSheet(showFollowers: false),
+                                child: Text(
+                                  '${_followingList.length} Following',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 24),
+                          if (work.isNotEmpty)
+                            _buildGlanceRow(Icons.work, work),
+                          if (city.isNotEmpty)
+                            _buildGlanceRow(Icons.location_on, 'Lives in $city'),
+                          if (hometown.isNotEmpty)
+                            _buildGlanceRow(Icons.home, 'From $hometown'),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: ['All', 'Photos', 'Reels'].map((tab) {
+                              final selected = _selectedSubTab == tab;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(
+                                  label: Text(tab),
+                                  selected: selected,
+                                  selectedColor: const Color(0xFFE7F3FF),
+                                  onSelected: (_) =>
+                                      setState(() => _selectedSubTab = tab),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 5,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFE4E6EB),
-                        foregroundColor: const Color(0xFF050505),
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                const StudioScreen(initialMode: 'reel'),
+                    const SizedBox(height: 10),
+                    if (filteredPosts.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(28),
+                        child: Center(child: Text('No posts yet')),
+                      )
+                    else
+                      ...filteredPosts.map((p) {
+                        final int views = (p['views_count'] ??
+                            p['views'] ??
+                            ((p['likes_count'] ?? 0) * 4)) as int;
+                        final int likes = (p['likes_count'] ?? 0) as int;
+                        final int durSec = (p['duration_seconds'] ?? 30) as int;
+                        final int watchMins = ((views * durSec) / 60).round();
+                        final int reach = (views * 0.78).round();
+
+                        return Card(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          elevation: 0.5,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            children: [
+                              ListTile(
+                                leading: p['image_url'] != null
+                                    ? ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Image.network(
+                                          p['image_url'],
+                                          width: 52,
+                                          height: 52,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.videocam,
+                                        color: Color(0xFF1877F2),
+                                        size: 36,
+                                      ),
+                                title: Text(
+                                  (p['content'] ?? 'NB Tok Post').toString(),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text('$views Views • $likes Likes'),
+                              ),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFF1877F2),
+                                      backgroundColor: const Color(0xFFE7F3FF),
+                                      side: BorderSide.none,
+                                      shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    onPressed: () {
+                                      showModalBottomSheet(
+                                        context: context,
+                                        backgroundColor: Colors.white,
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.vertical(
+                                            top: Radius.circular(20),
+                                          ),
+                                        ),
+                                        builder: (_) => Padding(
+                                          padding: const EdgeInsets.all(20),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              const Text(
+                                                'Post Insights (Facebook Style)',
+                                                style: TextStyle(
+                                                  fontSize: 18,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 14),
+                                              _buildGlanceRow(
+                                                Icons.visibility_rounded,
+                                                'Total Views: $views',
+                                              ),
+                                              _buildGlanceRow(
+                                                Icons.groups_rounded,
+                                                'Accounts Reached: $reach',
+                                              ),
+                                              _buildGlanceRow(
+                                                Icons.thumb_up_alt_rounded,
+                                                'Reactions & Likes: $likes',
+                                              ),
+                                              _buildGlanceRow(
+                                                Icons.timer_rounded,
+                                                'Watch Time: $watchMins mins',
+                                              ),
+                                              const SizedBox(height: 10),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(
+                                      Icons.insights_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text(
+                                      'See Insights',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         );
-                        _loadProfileData();
-                      },
-                      icon: const Icon(Icons.add, size: 20),
-                      label: const Text(
-                        'Create',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  InkWell(
-                    onTap: _openEditProfileDialog,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE4E6EB),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.edit,
-                          size: 20, color: Color(0xFF050505)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 16, thickness: 1, color: Color(0xFFE4E6EB)),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(
-                children: ['All', 'Reels', 'Photos'].map((tab) {
-                  final isSel = _selectedSubTab == tab;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: GestureDetector(
-                      onTap: () => setState(() => _selectedSubTab = tab),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isSel
-                              ? const Color(0xFFE7F3FF)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          tab,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14.5,
-                            color: isSel
-                                ? const Color(0xFF1877F2)
-                                : const Color(0xFF65676B),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-            const Divider(height: 16, thickness: 6, color: Color(0xFFF0F2F5)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'At a glance',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF050505),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _openEditProfileDialog,
-                        child: const Text(
-                          'See all',
-                          style: TextStyle(
-                            color: Color(0xFF1877F2),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (city.isNotEmpty)
-                    _buildGlanceRow(Icons.location_on_outlined, 'Lives in $city'),
-                  if (hometown.isNotEmpty)
-                    _buildGlanceRow(Icons.home_outlined, 'From $hometown'),
-                  if (work.isNotEmpty)
-                    _buildGlanceRow(Icons.work_outline, 'Works at $work'),
-                  if (city.isEmpty && hometown.isEmpty && work.isEmpty)
-                    _buildGlanceRow(
-                        Icons.info_outline, 'Tap "See all" to add your details'),
-                ],
-              ),
-            ),
-            const Divider(height: 16, thickness: 6, color: Color(0xFFF0F2F5)),
-            if (filteredPosts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(28),
-                child: Center(
-                  child: Text(
-                    'No posts in this section yet.',
-                    style: TextStyle(color: Color(0xFF65676B)),
-                  ),
-                ),
-              )
-            else
-              ...filteredPosts.map(
-                (p) => Card(
-                  margin:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  elevation: 0.5,
-                  child: ListTile(
-                    leading: p['image_url'] != null
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Image.network(
-                              p['image_url'],
-                              width: 52,
-                              height: 52,
-                              fit: BoxFit.cover,
-                            ),
-                          )
-                        : const Icon(
-                            Icons.videocam,
-                            color: Color(0xFF1877F2),
-                            size: 36,
-                          ),
-                    title: Text(
-                      (p['content'] ?? 'NB Tok Post').toString(),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text('Likes: ${p['likes_count'] ?? 0}'),
-                  ),
+                      }),
+                    const SizedBox(height: 30),
+                  ],
                 ),
               ),
-            const SizedBox(height: 24),
-          ],
-        ),
       ),
     );
   }
 
   Widget _buildGlanceRow(IconData icon, String text) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Icon(icon, color: const Color(0xFF65676B), size: 22),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(
-                fontSize: 15,
-                color: Color(0xFF050505),
-              ),
-            ),
-          ),
+          Icon(icon, size: 18, color: const Color(0xFF65676B)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 14))),
         ],
       ),
     );
