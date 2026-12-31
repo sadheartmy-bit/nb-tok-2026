@@ -66,65 +66,96 @@ class _SettingsExtraSectionState extends State<SettingsExtraSection> {
     _snack(val ? 'Profile Locked' : 'Profile Unlocked');
   }
 
-  void _openVerifiedSheet() {
+    void _openVerifiedSheet() {
+    int selectedDays = 30;
     showModalBottomSheet(
       context: context,
       backgroundColor: fbWhite,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.verified_rounded, color: fbBlue, size: 48),
-            const SizedBox(height: 10),
-            const Text(
-              'NB Tok Verified (Blue Tick)',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _isVerified
-                  ? 'Your account is officially verified with a Blue Tick badge.'
-                  : 'Get an official Blue Tick badge, priority support & impersonation protection (\$4.99/month).',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 13.5),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: fbBlue,
-                  foregroundColor: fbWhite,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.verified_rounded, color: fbBlue, size: 48),
+              const SizedBox(height: 8),
+              const Text(
+                'NB Tok Verified (Blue Tick)',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _isVerified
+                    ? 'Your Blue Tick badge is currently ACTIVE.'
+                    : 'Choose a plan. Badge auto-expires at plan end with renewal alert.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              ...[
+                {'days': 30, 'label': '1 Month (30 Days)', 'price': '\$4.99'},
+                {'days': 90, 'label': '3 Months (90 Days)', 'price': '\$12.99'},
+                {'days': 365, 'label': '1 Year (365 Days)', 'price': '\$44.99'},
+              ].map((plan) {
+                final int d = plan['days'] as int;
+                final bool sel = selectedDays == d;
+                return GestureDetector(
+                  onTap: () => setSheet(() => selectedDays = d),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: sel ? const Color(0xFFE7F3FF) : fbBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: sel ? fbBlue : Colors.transparent, width: 1.5),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(plan['label'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text(plan['price'].toString(), style: const TextStyle(fontWeight: FontWeight.w800, color: fbBlue)),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: fbBlue,
+                    foregroundColor: fbWhite,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () async {
+                    final prefs = await SharedPreferences.getInstance();
+                    final expiry = DateTime.now().add(Duration(days: selectedDays));
+                    await prefs.setBool('nb_is_verified', true);
+                    await prefs.setString('nb_verified_until', expiry.toIso8601String());
+                    await prefs.setBool('nb_verified_expired_notified', false);
+                    setState(() => _isVerified = true);
+                    widget.onRefreshParent();
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    _snack('Success! Blue Tick activated for $selectedDays days.');
+                  },
+                  child: Text(
+                    _isVerified ? 'Extend / Renew Plan' : 'Activate Blue Tick',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
-                onPressed: _isVerified
-                    ? null
-                    : () async {
-                        final prefs = await SharedPreferences.getInstance();
-                        await prefs.setBool('nb_is_verified', true);
-                        setState(() => _isVerified = true);
-                        widget.onRefreshParent();
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        _snack('Blue Tick Activated!');
-                      },
-                child: Text(
-                  _isVerified ? 'Already Verified' : 'Subscribe via Google Play',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+
 
   void _openChangePasswordSheet() {
     final passCtrl = TextEditingController();
