@@ -1,6 +1,7 @@
- import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'home_screen.dart';
+
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
 
@@ -11,71 +12,85 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _supabase = Supabase.instance.client;
 
+  // 0 = Facebook Login, 1 = 6-Step Sign Up, 2 = Forgot Password, 3 = Welcome Screen
   int _mode = 0;
   int _signUpStep = 1;
-  bool _isPhoneAuth = true;
+  bool _isPhoneMode = false;
   bool _isLoading = false;
   bool _obscurePassword = true;
-  bool _otpSent = false;
-  bool _otpVerified = false;
+  bool _saveLoginInfo = true;
+  String _createdFirstName = '';
 
-  String _selectedCountryCode = '+977';
-  final List<Map<String, String>> _countries = const [
-    {'code': '+977', 'label': '🇳🇵 +977'},
-    {'code': '+971', 'label': '🇦🇪 +971'},
-    {'code': '+91', 'label': '🇮🇳 +91'},
-    {'code': '+1', 'label': '🇺🇸 +1'},
-    {'code': '+44', 'label': '🇬🇧 +44'},
-    {'code': '+966', 'label': '🇸🇦 +966'},
-    {'code': '+974', 'label': '🇶🇦 +974'},
-    {'code': '+965', 'label': '🇰🇼 +965'},
-    {'code': '+60', 'label': '🇲🇾 +60'},
-    {'code': '+82', 'label': '🇰🇷 +82'},
-    {'code': '+81', 'label': '🇯🇵 +81'},
-    {'code': '+61', 'label': '🇦🇺 +61'},
+  String _selectedCountryCode = '+971';
+  static const List<Map<String, String>> _countries = [
+    {'code': '+971', 'name': 'UAE (+971)'},
+    {'code': '+977', 'name': 'Nepal (+977)'},
+    {'code': '+91', 'name': 'India (+91)'},
+    {'code': '+966', 'name': 'Saudi Arabia (+966)'},
+    {'code': '+974', 'name': 'Qatar (+974)'},
+    {'code': '+965', 'name': 'Kuwait (+965)'},
+    {'code': '+968', 'name': 'Oman (+968)'},
+    {'code': '+973', 'name': 'Bahrain (+973)'},
+    {'code': '+60', 'name': 'Malaysia (+60)'},
+    {'code': '+82', 'name': 'South Korea (+82)'},
+    {'code': '+81', 'name': 'Japan (+81)'},
+    {'code': '+1', 'name': 'USA / Canada (+1)'},
+    {'code': '+44', 'name': 'UK (+44)'},
+    {'code': '+61', 'name': 'Australia (+61)'},
+    {'code': '+49', 'name': 'Germany (+49)'},
+    {'code': '+33', 'name': 'France (+33)'},
+    {'code': '+880', 'name': 'Bangladesh (+880)'},
+    {'code': '+92', 'name': 'Pakistan (+92)'},
+    {'code': '+94', 'name': 'Sri Lanka (+94)'},
+    {'code': '+63', 'name': 'Philippines (+63)'},
+    {'code': '+62', 'name': 'Indonesia (+62)'},
+    {'code': '+66', 'name': 'Thailand (+66)'},
+    {'code': '+86', 'name': 'China (+86)'},
+    {'code': '+7', 'name': 'Russia (+7)'},
+    {'code': '+55', 'name': 'Brazil (+55)'},
+    {'code': '+27', 'name': 'South Africa (+27)'},
   ];
 
+  final _loginContactController = TextEditingController();
+  final _loginPasswordController = TextEditingController();
   final _firstNameController = TextEditingController();
-  final _middleNameController = TextEditingController();
   final _lastNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   final _otpController = TextEditingController();
-  final _newPasswordController = TextEditingController();
-  final _ageController = TextEditingController(text: '20');
 
-  DateTime? _selectedDob;
+  DateTime _selectedDob = DateTime(2000, 1, 1);
   String _selectedGender = 'Female';
 
   @override
   void dispose() {
+    _loginContactController.dispose();
+    _loginPasswordController.dispose();
     _firstNameController.dispose();
-    _middleNameController.dispose();
     _lastNameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
     _otpController.dispose();
-    _newPasswordController.dispose();
-    _ageController.dispose();
     super.dispose();
   }
 
-  void _showSnack(String message, {bool isError = false}) {
+  void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(msg),
         backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade700,
       ),
     );
   }
 
-  String _formattedPhone() {
-    final raw = _phoneController.text.trim().replaceAll(' ', '');
+  String _formattedPhone([String? customRaw]) {
+    final raw = (customRaw ?? _phoneController.text).trim().replaceAll(' ', '');
     if (raw.startsWith('+')) return raw;
-    return '$_selectedCountryCode$raw';
+    final clean = raw.startsWith('0') ? raw.substring(1) : raw;
+    return '$_selectedCountryCode$clean';
   }
 
   int _calculateAge(DateTime dob) {
@@ -87,746 +102,202 @@ class _AuthScreenState extends State<AuthScreen> {
     return age;
   }
 
-  Future<void> _pickBirthday() async {
-    final now = DateTime.now();
-    final ageInput = int.tryParse(_ageController.text.trim()) ?? 20;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDob ?? DateTime(now.year - ageInput, 1, 1),
-      firstDate: DateTime(1920),
-      lastDate: now,
-    );
-    if (picked != null) {
-      setState(() {
-        _selectedDob = picked;
-        _ageController.text = _calculateAge(picked).toString();
-      });
-    }
-  }
-
   Future<void> _handleLogin() async {
-    final loginId = _isPhoneAuth
-        ? _phoneController.text.trim()
-        : _emailController.text.trim();
-    final password = _passwordController.text.trim();
-
-    if (loginId.isEmpty || password.isEmpty) {
-      _showSnack('Please enter your mobile/email and password.', isError: true);
+    final input = _loginContactController.text.trim();
+    final pass = _loginPasswordController.text.trim();
+    if (input.isEmpty || pass.isEmpty) {
+      _showSnack('Please enter mobile number or email and password.', isError: true);
       return;
     }
-
     setState(() => _isLoading = true);
     try {
-      if (_isPhoneAuth) {
-        await _supabase.auth.signInWithPassword(
-          phone: _formattedPhone(),
-          password: password,
-        );
+      if (input.contains('@')) {
+        await _supabase.auth.signInWithPassword(email: input, password: pass);
       } else {
-        await _supabase.auth.signInWithPassword(
-          email: loginId,
-          password: password,
-        );
+        await _supabase.auth.signInWithPassword(phone: _formattedPhone(input), password: pass);
       }
-      if (mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-          (route) => false,
-        );
-      }
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+      );
     } on AuthException catch (e) {
       _showSnack(e.message, isError: true);
     } catch (_) {
-      _showSnack('Login failed. Please check your details.', isError: true);
+      _showSnack('Connection error. Please check your internet.', isError: true);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+  Future<void> _sendSignUpOtp({bool isResend = false}) async {
+    final pass = _passwordController.text.trim();
+    if (pass.length < 6) {
+      _showSnack('Password must be at least 6 characters.', isError: true);
+      return;
+    }
+    setState(() => _isLoading = true);
+    try {
+      if (_isPhoneMode) {
+        final phone = _formattedPhone();
+        if (isResend) {
+          await _supabase.auth.resend(type: OtpType.sms, phone: phone);
+        } else {
+          await _supabase.auth.signUp(phone: phone, password: pass);
+        }
+        _showSnack('6-digit SMS code sent to $phone');
+      } else {
+        final email = _emailController.text.trim();
+        if (isResend) {
+          await _supabase.auth.resend(type: OtpType.signup, email: email);
+        } else {
+          await _supabase.auth.signUp(email: email, password: pass);
+        }
+        _showSnack('6-digit code sent to $email');
+      }
+      if (!mounted) return;
+      setState(() => _signUpStep = 6);
+    } on AuthException catch (e) {
+      _showSnack(e.message, isError: true);
+    } catch (_) {
+      _showSnack('Unable to send code. Check internet connection.', isError: true);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
- Future<void> _sendSignUpOtp() async {
-    final password = _passwordController.text.trim();
-    if (password.length < 6) {
-      _showSnack('Create a new password (min 6 characters) first.', isError: true);
+  Future<void> _verifyOtpAndFinish() async {
+    final code = _otpController.text.trim();
+    if (code.length < 6) {
+      _showSnack('Please enter the 6-digit confirmation code.', isError: true);
       return;
     }
-
-    if (_isPhoneAuth) {
-      if (_phoneController.text.trim().isEmpty) {
-        _showSnack('Please enter your mobile number.', isError: true);
-        return;
-      }
-      setState(() => _isLoading = true);
-      try {
-        await _supabase.auth.signUp(
-          phone: _formattedPhone(),
-          password: password,
-        );
-        setState(() => _otpSent = true);
-        _showSnack('6-digit OTP sent to ${_formattedPhone()}');
-      } on AuthException catch (e) {
-        _showSnack(e.message, isError: true);
-      } catch (_) {
-        _showSnack('Could not send SMS OTP. Check phone provider settings.', isError: true);
-      } finally {
-        if (mounted) setState(() => _isLoading = false);
-      }
-    } else {
-      final email = _emailController.text.trim();
-      if (email.isEmpty || !email.contains('@')) {
-        _showSnack('Please enter a valid email address.', isError: true);
-        return;
-      }
-      setState(() => _isLoading = true);
-      try {
-        await _supabase.auth.signUp(
-          email: email,
-          password: password,
-        );
-        setState(() => _otpSent = true);
-        _showSnack('6-digit OTP sent to $email');
-      } on AuthException catch (e) {
-        _showSnack(e.message, isError: true);
-      } catch (_) {
-        _showSnack('Could not send Email OTP.', isError: true);
-      } finally {
-        if (mounted) setState(() => _isLoading = false);
-      }
-    }
-  }
-
-  Future<void> _verifySignUpOtp() async {
-    final otp = _otpController.text.trim();
-    if (otp.length < 6) {
-      _showSnack('Please enter the 6-digit OTP code.', isError: true);
-      return;
-    }
-
     setState(() => _isLoading = true);
     try {
-      if (_isPhoneAuth) {
-        await _supabase.auth.verifyOTP(
-          phone: _formattedPhone(),
-          token: otp,
+      final AuthResponse res;
+      if (_isPhoneMode) {
+        res = await _supabase.auth.verifyOTP(
           type: OtpType.sms,
+          phone: _formattedPhone(),
+          token: code,
         );
       } else {
-        await _supabase.auth.verifyOTP(
-          email: _emailController.text.trim(),
-          token: otp,
+        res = await _supabase.auth.verifyOTP(
           type: OtpType.signup,
+          email: _emailController.text.trim(),
+          token: code,
         );
       }
-      setState(() {
-        _otpVerified = true;
-        _signUpStep = 2;
-      });
-      _showSnack('OTP Verified! Now complete your profile.');
-    } on AuthException catch (e) {
-      _showSnack(e.message, isError: true);
-    } catch (_) {
-      _showSnack('Invalid OTP code. Please try again.', isError: true);
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
 
-  Future<void> _completeStepByStepSignUp() async {
-    final firstName = _firstNameController.text.trim();
-    final middleName = _middleNameController.text.trim();
-    final lastName = _lastNameController.text.trim();
+      final user = res.user ?? _supabase.auth.currentUser;
+      final firstName = _firstNameController.text.trim();
+      final lastName = _lastNameController.text.trim();
+      final fullName = '$firstName $lastName'.trim();
 
-    if (_selectedDob == null) {
-      _showSnack('Please choose your Date of Birth from calendar.', isError: true);
-      return;
-    }
-
-    final age = _calculateAge(_selectedDob!);
-    if (age < 13) {
-      _showSnack('You must be at least 13 years old to join NB Tok Global.', isError: true);
-      return;
-    }
-
-    final fullName = middleName.isEmpty
-        ? '$firstName $lastName'
-        : '$firstName $middleName $lastName';
-    final dobStr =
-        '${_selectedDob!.year}-${_selectedDob!.month.toString().padLeft(2, '0')}-${_selectedDob!.day.toString().padLeft(2, '0')}';
-
-    setState(() => _isLoading = true);
-    try {
-      final user = _supabase.auth.currentUser;
       if (user != null) {
-        await _supabase.auth.updateUser(
-          UserAttributes(data: {'full_name': fullName}),
-        );
+        final baseUsername = firstName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+        final suffix = user.id.substring(0, 5);
         await _supabase.from('profiles').upsert({
           'id': user.id,
-          'email': _isPhoneAuth ? _formattedPhone() : _emailController.text.trim(),
-          'first_name': firstName,
-          'middle_name': middleName,
-          'last_name': lastName,
           'full_name': fullName,
-          'dob': dobStr,
-          'age': age,
+          'username': '${baseUsername.isEmpty ? 'user' : baseUsername}_$suffix',
+          'dob': _selectedDob.toIso8601String().split('T').first,
+          'age': _calculateAge(_selectedDob),
           'gender': _selectedGender,
+          if (!_isPhoneMode) 'email': _emailController.text.trim(),
+          if (_isPhoneMode) 'phone': _formattedPhone(),
         });
       }
-      if (mounted) {
-        _showFlowerWelcomeDialog(fullName);
-      }
-    } catch (e) {
-      _showSnack('Profile setup failed: $e', isError: true);
+
+      if (!mounted) return;
+      setState(() {
+        _createdFirstName = firstName;
+        _mode = 3; // Show Facebook-style Welcome Screen
+      });
+    } on AuthException catch (e) {
+      _showSnack(e.message, isError: true);
+    } catch (_) {
+      _showSnack('Verification failed. Please check the code and try again.', isError: true);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _showFlowerWelcomeDialog(String fullName) {
-    showDialog(
+  Future<void> _pickBirthday() async {
+    final picked = await showDatePicker(
       context: context,
-      barrierDismissible: false,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                '🌸 🌺 ✨ 🌷 🌸',
-                style: TextStyle(fontSize: 30),
-              ),
-              const SizedBox(height: 12),
-              CircleAvatar(
-                radius: 34,
-                backgroundColor: const Color(0xFFE7F3FF),
-                child: Image.asset(
-                  'image_dde703ea.jpg',
-                  width: 44,
-                  height: 44,
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Welcome to NB Tok Global! 🌸',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1877F2),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Hi $fullName,\nWe are thrilled to welcome you to our global community! Share moments, watch reels, connect with friends, and grow as a creator.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  height: 1.45,
-                  color: Color(0xFF050505),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                '🌷 ✨ 🌸 🌺 🌷',
-                style: TextStyle(fontSize: 22),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1877F2),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                  ),
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(builder: (_) => const HomeScreen()),
-                      (route) => false,
-                    );
-                  },
-                  child: const Text(
-                    'Get Started',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      initialDate: _selectedDob,
+      firstDate: DateTime(1940),
+      lastDate: DateTime.now(),
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedDob = picked);
+    }
+  }
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: _mode == 3
+            ? _buildWelcomeView()
+            : _mode == 0
+                ? _buildLoginView()
+                : _buildSignUpWizard(),
       ),
     );
   }
 
-  Future<void> _sendForgotOtp() async {
-    setState(() => _isLoading = true);
-    try {
-      if (_isPhoneAuth) {
-        if (_phoneController.text.trim().isEmpty) {
-          _showSnack('Please enter your registered mobile number.', isError: true);
-          return;
-        }
-        await _supabase.auth.signInWithOtp(phone: _formattedPhone());
-        setState(() => _otpSent = true);
-        _showSnack('Recovery OTP sent to ${_formattedPhone()}');
-      } else {
-        final email = _emailController.text.trim();
-        if (email.isEmpty) {
-          _showSnack('Please enter your registered email address.', isError: true);
-          return;
-        }
-        await _supabase.auth.resetPasswordForEmail(email);
-        setState(() => _otpSent = true);
-        _showSnack('Recovery OTP sent to $email');
-      }
-    } on AuthException catch (e) {
-      _showSnack(e.message, isError: true);
-    } catch (_) {
-      _showSnack('Could not send recovery OTP.', isError: true);
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _verifyForgotOtpAndSetPassword() async {
-    final otp = _otpController.text.trim();
-    final newPass = _newPasswordController.text.trim();
-    if (otp.length < 6) {
-      _showSnack('Please enter the 6-digit recovery OTP.', isError: true);
-      return;
-    }
-    if (newPass.length < 6) {
-      _showSnack('New password must be at least 6 characters.', isError: true);
-      return;
-    }
-
-    setState(() => _isLoading = true);
-    try {
-      if (_isPhoneAuth) {
-        await _supabase.auth.verifyOTP(
-          phone: _formattedPhone(),
-          token: otp,
-          type: OtpType.sms,
-        );
-      } else {
-        await _supabase.auth.verifyOTP(
-          email: _emailController.text.trim(),
-          token: otp,
-          type: OtpType.recovery,
-        );
-      }
-      await _supabase.auth.updateUser(UserAttributes(password: newPass));
-      _showSnack('Password updated! Opening your account...');
-      if (mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-          (route) => false,
-        );
-      }
-    } on AuthException catch (e) {
-      _showSnack(e.message, isError: true);
-    } catch (_) {
-      _showSnack('OTP verification failed. Try again.', isError: true);
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-  Widget _buildPhoneOrEmailSwitch() {
-    return Row(
-      children: [
-        Expanded(
-          child: ChoiceChip(
-            label: const Center(child: Text('Mobile Number')),
-            selected: _isPhoneAuth,
-            selectedColor: const Color(0xFFE7F3FF),
-            labelStyle: TextStyle(
-              color: _isPhoneAuth ? const Color(0xFF1877F2) : Colors.black87,
-              fontWeight: FontWeight.bold,
+  Widget _buildLoginView() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      child: Column(
+        children: [
+          const SizedBox(height: 24),
+          Container(
+            width: 72,
+            height: 72,
+            decoration: const BoxDecoration(
+              color: Color(0xFF1877F2),
+              shape: BoxShape.circle,
             ),
-            onSelected: (_) => setState(() {
-              _isPhoneAuth = true;
-              _otpSent = false;
-            }),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: ChoiceChip(
-            label: const Center(child: Text('Email Address')),
-            selected: !_isPhoneAuth,
-            selectedColor: const Color(0xFFE7F3FF),
-            labelStyle: TextStyle(
-              color: !_isPhoneAuth ? const Color(0xFF1877F2) : Colors.black87,
-              fontWeight: FontWeight.bold,
-            ),
-            onSelected: (_) => setState(() {
-              _isPhoneAuth = false;
-              _otpSent = false;
-            }),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPhoneOrEmailInput() {
-    if (!_isPhoneAuth) {
-      return TextField(
-        controller: _emailController,
-        keyboardType: TextInputType.emailAddress,
-        decoration: InputDecoration(
-          labelText: 'Email address',
-          prefixIcon: const Icon(Icons.email_outlined),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
-    }
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            border: Border.all(color: Colors.grey.shade400),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _selectedCountryCode,
-              items: _countries
-                  .map((c) => DropdownMenuItem(
-                        value: c['code'],
-                        child: Text(c['label']!,
-                            style: const TextStyle(fontWeight: FontWeight.bold)),
-                      ))
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) setState(() => _selectedCountryCode = val);
-              },
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: TextField(
-            controller: _phoneController,
-            keyboardType: TextInputType.phone,
-            decoration: InputDecoration(
-              labelText: 'Mobile number',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLoginForm() {
-    return Column(
-      children: [
-        _buildPhoneOrEmailSwitch(),
-        const SizedBox(height: 14),
-        _buildPhoneOrEmailInput(),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _passwordController,
-          obscureText: _obscurePassword,
-          decoration: InputDecoration(
-            labelText: 'Password',
-            prefixIcon: const Icon(Icons.lock_outline),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            suffixIcon: IconButton(
-              icon: Icon(
-                  _obscurePassword ? Icons.visibility : Icons.visibility_off),
-              onPressed: () =>
-                  setState(() => _obscurePassword = !_obscurePassword),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1877F2),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-            ),
-            onPressed: _isLoading ? null : _handleLogin,
-            child: _isLoading
-                ? const CircularProgressIndicator(color: Colors.white)
-                : const Text('Log In',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          ),
-        ),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: () => setState(() {
-            _mode = 2;
-            _otpSent = false;
-            _otpController.clear();
-            _newPasswordController.clear();
-          }),
-          child: const Text(
-            'Forgot password?',
-            style: TextStyle(
-              color: Color(0xFF050505),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        const Divider(height: 24),
-        SizedBox(
-          width: double.infinity,
-          height: 46,
-          child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: Color(0xFF1877F2), width: 1.5),
-              foregroundColor: const Color(0xFF1877F2),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-            ),
-            onPressed: () => setState(() {
-              _mode = 1;
-              _signUpStep = 1;
-              _otpSent = false;
-              _otpVerified = false;
-            }),
+            alignment: Alignment.center,
             child: const Text(
-              'Create new account',
-              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+              'NB',
+              style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900),
             ),
           ),
-        ),
-      ],
-    );
-  }
-  Widget _buildStepByStepSignUpForm() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        LinearProgressIndicator(
-          value: _signUpStep / 4,
-          backgroundColor: const Color(0xFFE4E6EB),
-          color: const Color(0xFF1877F2),
-          minHeight: 5,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        const SizedBox(height: 14),
-        if (_signUpStep == 1) ...[
+          const SizedBox(height: 12),
           const Text(
-            'Step 1 of 4: Verify Phone or Email & Create Password',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            'NB Tok Global',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF1C1E21)),
           ),
-          const SizedBox(height: 12),
-          _buildPhoneOrEmailSwitch(),
-          const SizedBox(height: 12),
-          _buildPhoneOrEmailInput(),
-          const SizedBox(height: 12),
+          const SizedBox(height: 36),
           TextField(
-            controller: _passwordController,
+            controller: _loginContactController,
+            decoration: InputDecoration(
+              hintText: 'Mobile number or email',
+              filled: true,
+              fillColor: const Color(0xFFF5F6F7),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: Colors.grey.shade300),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _loginPasswordController,
             obscureText: _obscurePassword,
             decoration: InputDecoration(
-              labelText: 'Create New Password (min 6 chars)',
-              prefixIcon: const Icon(Icons.lock_outline),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              suffixIcon: IconButton(
-                icon: Icon(
-                    _obscurePassword ? Icons.visibility : Icons.visibility_off),
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
-              ),
-            ),
-          ),
-          if (_otpSent) ...[
-            const SizedBox(height: 12),
-            TextField(
-              controller: _otpController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Enter 6-Digit OTP Code',
-                prefixIcon: const Icon(Icons.pin_outlined),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1877F2),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
-              ),
-              onPressed: _isLoading
-                  ? null
-                  : (_otpSent ? _verifySignUpOtp : _sendSignUpOtp),
-              child: _isLoading
-                  ? const CircularProgressIndicator(color: Colors.white)
-                  : Text(
-                      _otpSent ? 'Verify OTP & Next' : 'Send 6-Digit OTP',
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-            ),
-          ),
-        ],
-        if (_signUpStep == 2) ...[
-          const Text(
-            "Step 2 of 4: What's your name & age?",
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _firstNameController,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    labelText: 'First name *',
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _lastNameController,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    labelText: 'Last name *',
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _ageController,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'Your Age (e.g. 22)',
-              prefixIcon: const Icon(Icons.person_outline),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1877F2),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
-              ),
-              onPressed: () {
-                if (_firstNameController.text.trim().isEmpty ||
-                    _lastNameController.text.trim().isEmpty) {
-                  _showSnack('Please enter your First and Last name.',
-                      isError: true);
-                  return;
-                }
-                final ageVal = int.tryParse(_ageController.text.trim()) ?? 0;
-                if (ageVal < 13) {
-                  _showSnack('Minimum age is 13 years.', isError: true);
-                  return;
-                }
-                setState(() => _signUpStep = 3);
-              },
-              child: const Text('Next',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            ),
-          ),
-        ],
-        if (_signUpStep == 3) ...[
-          const Text(
-            "Step 3 of 4: What's your gender?",
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-          ),
-          const SizedBox(height: 10),
-          ...['Female', 'Male', 'Other'].map(
-            (g) => RadioListTile<String>(
-              contentPadding: EdgeInsets.zero,
-              title: Text(g, style: const TextStyle(fontWeight: FontWeight.w600)),
-              value: g,
-              groupValue: _selectedGender,
-              activeColor: const Color(0xFF1877F2),
-              onChanged: (val) {
-                if (val != null) setState(() => _selectedGender = val);
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1877F2),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
-              ),
-              onPressed: () => setState(() => _signUpStep = 4),
-              child: const Text('Next',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            ),
-          ),
-        ],
-        if (_signUpStep == 4) ...[
-          const Text(
-            "Step 4 of 4: Choose your Date of Birth",
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-          ),
-          const SizedBox(height: 12),
-          InkWell(
-            onTap: _pickBirthday,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-              decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFF1877F2), width: 1.5),
+              hintText: 'Password',
+              filled: true,
+              fillColor: const Color(0xFFF5F6F7),
+              border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                color: const Color(0xFFE7F3FF),
+                borderSide: BorderSide(color: Colors.grey.shade300),
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.calendar_month, color: Color(0xFF1877F2)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _selectedDob == null
-                          ? 'Tap to open Calendar & select Birthday'
-                          : '${_selectedDob!.day}/${_selectedDob!.month}/${_selectedDob!.year}  (Age: ${_calculateAge(_selectedDob!)} yrs)',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
+              suffixIcon: IconButton(
+                icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
               ),
             ),
           ),
@@ -835,149 +306,405 @@ class _AuthScreenState extends State<AuthScreen> {
             width: double.infinity,
             height: 48,
             child: ElevatedButton(
+              onPressed: _isLoading ? null : _handleLogin,
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF1877F2),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
               ),
-              onPressed: _isLoading ? null : _completeStepByStepSignUp,
               child: _isLoading
-                  ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text('Create Account',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                    )
+                  : const Text('Log In', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
             ),
           ),
-        ],
-        const SizedBox(height: 12),
-        Center(
-          child: TextButton(
-            onPressed: () => setState(() => _mode = 0),
-            child: const Text('Already have an account? Log In'),
-          ),
-        ),
-      ],
-    );
-  }
-  Widget _buildForgotOtpForm() {
-    return Column(
-      children: [
-        _buildPhoneOrEmailSwitch(),
-        const SizedBox(height: 12),
-        _buildPhoneOrEmailInput(),
-        const SizedBox(height: 12),
-        if (_otpSent) ...[
-          TextField(
-            controller: _otpController,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'Enter 6-Digit Recovery OTP',
-              prefixIcon: const Icon(Icons.pin_outlined),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _newPasswordController,
-            obscureText: _obscurePassword,
-            decoration: InputDecoration(
-              labelText: 'Set New Password (min 6 chars)',
-              prefixIcon: const Icon(Icons.lock_reset),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              suffixIcon: IconButton(
-                icon: Icon(
-                    _obscurePassword ? Icons.visibility : Icons.visibility_off),
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
+          const SizedBox(height: 110),
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: OutlinedButton(
+              onPressed: () {
+                setState(() {
+                  _mode = 1;
+                  _signUpStep = 1;
+                });
+              },
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Color(0xFF1877F2), width: 1.4),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              ),
+              child: const Text(
+                'Create new account',
+                style: TextStyle(color: Color(0xFF1877F2), fontSize: 15.5, fontWeight: FontWeight.w700),
               ),
             ),
           ),
-          const SizedBox(height: 14),
         ],
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1877F2),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-            ),
-            onPressed: _isLoading
-                ? null
-                : (_otpSent
-                    ? _verifyForgotOtpAndSetPassword
-                    : _sendForgotOtp),
-            child: _isLoading
-                ? const CircularProgressIndicator(color: Colors.white)
-                : Text(
-                    _otpSent ? 'Verify OTP & Recover Account' : 'Send Recovery OTP',
-                    style: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        TextButton(
-          onPressed: () => setState(() => _mode = 0),
-          child: const Text('Back to Log In'),
-        ),
-      ],
+      ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Image.asset(
-                  'image_dde703ea.jpg',
-                  width: 96,
-                  height: 96,
-                  fit: BoxFit.contain,
+  Widget _buildSignUpWizard() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () {
+                  if (_signUpStep > 1) {
+                    setState(() => _signUpStep--);
+                  } else {
+                    setState(() => _mode = 0);
+                  }
+                },
+              ),
+              Text(
+                'Step $_signUpStep of 6',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.black54),
+              ),
+            ],
+          ),
+          LinearProgressIndicator(
+            value: _signUpStep / 6,
+            backgroundColor: Colors.grey.shade200,
+            color: const Color(0xFF1877F2),
+          ),
+          const SizedBox(height: 22),
+          Expanded(
+            child: SingleChildScrollView(
+              child: _buildCurrentStepBody(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCurrentStepBody() {
+    switch (_signUpStep) {
+      case 1:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _isPhoneMode ? "What's your mobile number?" : "What's your email address?",
+              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _isPhoneMode
+                  ? 'Enter the mobile number where you can be reached.'
+                  : 'Enter the email address where you can be reached.',
+              style: const TextStyle(fontSize: 14.5, color: Colors.black54),
+            ),
+            const SizedBox(height: 20),
+            if (_isPhoneMode)
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F6F7),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: _selectedCountryCode,
+                        items: _countries
+                            .map((c) => DropdownMenuItem(value: c['code'], child: Text(c['name']!)))
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) setState(() => _selectedCountryCode = val);
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _phoneController,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(
+                        hintText: 'Mobile number',
+                        filled: true,
+                        fillColor: const Color(0xFFF5F6F7),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              TextField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(
+                  hintText: 'Email address',
+                  filled: true,
+                  fillColor: const Color(0xFFF5F6F7),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  _mode == 0
-                      ? 'Connect with friends and the world around you.'
-                      : _mode == 1
-                          ? 'Create your NB Tok Global account'
-                          : 'Recover your account via OTP',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFF65676B),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+              ),
+            const SizedBox(height: 20),
+            _primaryButton('Next', () {
+              if (_isPhoneMode && _phoneController.text.trim().length < 6) {
+                _showSnack('Please enter a valid mobile number.', isError: true);
+                return;
+              }
+              if (!_isPhoneMode && !_emailController.text.trim().contains('@')) {
+                _showSnack('Please enter a valid email address.', isError: true);
+                return;
+              }
+              setState(() => _signUpStep = 2);
+            }),
+            const SizedBox(height: 14),
+            Center(
+              child: TextButton(
+                onPressed: () => setState(() => _isPhoneMode = !_isPhoneMode),
+                child: Text(
+                  _isPhoneMode ? 'Sign up with email address' : 'Sign up with mobile number',
+                  style: const TextStyle(color: Color(0xFF1877F2), fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+        );
+      case 2:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text("What's your name?", style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text('Enter the name you use in real life.', style: TextStyle(fontSize: 14.5, color: Colors.black54)),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _firstNameController,
+                    decoration: InputDecoration(
+                      hintText: 'First name',
+                      filled: true,
+                      fillColor: const Color(0xFFF5F6F7),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 22),
-                if (_mode == 0) _buildLoginForm(),
-                if (_mode == 1) _buildStepByStepSignUpForm(),
-                if (_mode == 2) _buildForgotOtpForm(),
-                const SizedBox(height: 24),
-                const Text(
-                  'from NB Global',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: Color(0xFF65676B),
-                    fontWeight: FontWeight.bold,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _lastNameController,
+                    decoration: InputDecoration(
+                      hintText: 'Last name',
+                      filled: true,
+                      fillColor: const Color(0xFFF5F6F7),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: 22),
+            _primaryButton('Next', () {
+              if (_firstNameController.text.trim().isEmpty || _lastNameController.text.trim().isEmpty) {
+                _showSnack('Please enter both first and last name.', isError: true);
+                return;
+              }
+              setState(() => _signUpStep = 3);
+            }),
+          ],
+        );
+      case 3:
+        final age = _calculateAge(_selectedDob);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text("What's your birthday?", style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text('Tap below to select your date of birth.', style: TextStyle(fontSize: 14.5, color: Colors.black54)),
+            const SizedBox(height: 20),
+            InkWell(
+              onTap: _pickBirthday,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF5F6F7),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade400),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${_selectedDob.year}-${_selectedDob.month.toString().padLeft(2, '0')}-${_selectedDob.day.toString().padLeft(2, '0')} ($age years old)',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+                    const Icon(Icons.calendar_month, color: Color(0xFF1877F2)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            _primaryButton('Next', () {
+              if (age < 13) {
+                _showSnack('You must be at least 13 years old to join NB Tok.', isError: true);
+                return;
+              }
+              setState(() => _signUpStep = 4);
+            }),
+          ],
+        );
+      case 4:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text("What's your gender?", style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            for (final g in ['Female', 'Male', 'Custom'])
+              RadioListTile<String>(
+                title: Text(g, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                value: g,
+                groupValue: _selectedGender,
+                onChanged: (val) {
+                  if (val != null) setState(() => _selectedGender = val);
+                },
+              ),
+            const SizedBox(height: 18),
+            _primaryButton('Next', () => setState(() => _signUpStep = 5)),
+          ],
+        );
+      case 5:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Create a password', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text('Create a password with at least 6 letters or numbers.', style: TextStyle(fontSize: 14.5, color: Colors.black54)),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _passwordController,
+              obscureText: _obscurePassword,
+              decoration: InputDecoration(
+                hintText: 'Password',
+                filled: true,
+                fillColor: const Color(0xFFF5F6F7),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                suffixIcon: IconButton(
+                  icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility),
+                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            _primaryButton('Next', () => _sendSignUpOtp()),
+          ],
+        );
+      default:
+        final target = _isPhoneMode ? _formattedPhone() : _emailController.text.trim();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Enter the confirmation code', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text(
+              'To confirm your account, enter the 6-digit code we sent to $target.',
+              style: const TextStyle(fontSize: 14.5, color: Colors.black54),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _otpController,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              decoration: InputDecoration(
+                hintText: '6-digit code',
+                filled: true,
+                fillColor: const Color(0xFFF5F6F7),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(height: 16),
+            _primaryButton('Confirm', _verifyOtpAndFinish),
+            const SizedBox(height: 12),
+            Center(
+              child: TextButton(
+                onPressed: _isLoading ? null : () => _sendSignUpOtp(isResend: true),
+                child: const Text(
+                  "I didn't get the code (Resend)",
+                  style: TextStyle(color: Color(0xFF1877F2), fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+        );
+    }
+  }
+
+  Widget _buildWelcomeView() {
+    return Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(color: Colors.green.shade50, shape: BoxShape.circle),
+            child: Icon(Icons.check_circle, color: Colors.green.shade600, size: 64),
           ),
+          const SizedBox(height: 22),
+          Text(
+            'Welcome to NB Tok Global,\n$_createdFirstName!',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF1C1E21)),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Your account has been verified and is ready. Start watching, creating, and earning today!',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 15, color: Colors.black54),
+          ),
+          const SizedBox(height: 24),
+          CheckboxListTile(
+            value: _saveLoginInfo,
+            onChanged: (v) => setState(() => _saveLoginInfo = v ?? true),
+            title: const Text('Save your login info?', style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: const Text('Log in with 1 tap next time on this device.'),
+          ),
+          const SizedBox(height: 24),
+          _primaryButton('Continue to NB Tok', () {
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => const HomeScreen()),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _primaryButton(String label, VoidCallback onTap) {
+    return SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: ElevatedButton(
+        onPressed: _isLoading ? null : onTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF1877F2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         ),
+        child: _isLoading
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+              )
+            : Text(label, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
       ),
     );
   }
