@@ -246,12 +246,12 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  Widget _buildLoginView() {
+    Widget _buildLoginView() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
       child: Column(
         children: [
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           Container(
             width: 72,
             height: 72,
@@ -270,7 +270,7 @@ class _AuthScreenState extends State<AuthScreen> {
             'NB Tok Global',
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF1C1E21)),
           ),
-          const SizedBox(height: 36),
+          const SizedBox(height: 32),
           TextField(
             controller: _loginContactController,
             decoration: InputDecoration(
@@ -320,7 +320,15 @@ class _AuthScreenState extends State<AuthScreen> {
                   : const Text('Log In', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
             ),
           ),
-          const SizedBox(height: 110),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: _openForgotPasswordSheet,
+            child: const Text(
+              'Forgot password?',
+              style: TextStyle(color: Color(0xFF1C1E21), fontSize: 14.5, fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: 60),
           SizedBox(
             width: double.infinity,
             height: 46,
@@ -341,11 +349,21 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
           ),
+          const SizedBox(height: 22),
+          const Text('from', style: TextStyle(fontSize: 12, color: Colors.black45)),
+          const Text(
+            'NB Global',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF1877F2), letterSpacing: 0.5),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Terms • Privacy Policy',
+            style: TextStyle(fontSize: 11.5, color: Colors.black45),
+          ),
         ],
       ),
     );
   }
-
   Widget _buildSignUpWizard() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
@@ -385,6 +403,7 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
   }
+
 
   Widget _buildCurrentStepBody() {
     switch (_signUpStep) {
@@ -708,4 +727,136 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
   }
+    void _openForgotPasswordSheet() {
+    final resetEmailCtrl = TextEditingController();
+    final resetCodeCtrl = TextEditingController();
+    final newPassCtrl = TextEditingController();
+    bool codeSent = false;
+    bool busy = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 22,
+            right: 22,
+            top: 22,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Reset Password', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Text(
+                codeSent
+                    ? 'Enter the 6-digit code sent to your email and choose a new password.'
+                    : 'Enter your registered email address to receive a 6-digit reset code.',
+                style: const TextStyle(fontSize: 13.5, color: Colors.black54),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: resetEmailCtrl,
+                enabled: !codeSent,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(
+                  hintText: 'Email address',
+                  filled: true,
+                  fillColor: const Color(0xFFF5F6F7),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              if (codeSent) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: resetCodeCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: InputDecoration(
+                    hintText: '6-digit code',
+                    filled: true,
+                    fillColor: const Color(0xFFF5F6F7),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: newPassCtrl,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    hintText: 'New password (min 6 characters)',
+                    filled: true,
+                    fillColor: const Color(0xFFF5F6F7),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          final email = resetEmailCtrl.text.trim();
+                          if (!email.contains('@')) {
+                            _showSnack('Please enter a valid email.', isError: true);
+                            return;
+                          }
+                          setSheetState(() => busy = true);
+                          try {
+                            if (!codeSent) {
+                              await _supabase.auth.resetPasswordForEmail(email);
+                              setSheetState(() => codeSent = true);
+                              _showSnack('6-digit reset code sent to $email');
+                            } else {
+                              final code = resetCodeCtrl.text.trim();
+                              final newPass = newPassCtrl.text.trim();
+                              if (code.length < 6 || newPass.length < 6) {
+                                _showSnack('Enter 6-digit code and 6+ char password.', isError: true);
+                                setSheetState(() => busy = false);
+                                return;
+                              }
+                              await _supabase.auth.verifyOTP(
+                                type: OtpType.recovery,
+                                email: email,
+                                token: code,
+                              );
+                              await _supabase.auth.updateUser(UserAttributes(password: newPass));
+                              if (!mounted) return;
+                              Navigator.pop(ctx);
+                              _showSnack('Password updated! You can now log in.');
+                            }
+                          } on AuthException catch (e) {
+                            _showSnack(e.message, isError: true);
+                          } catch (_) {
+                            _showSnack('Reset failed. Check connection.', isError: true);
+                          } finally {
+                            if (ctx.mounted) setSheetState(() => busy = false);
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1877F2),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                  ),
+                  child: Text(
+                    busy ? 'Please wait...' : (codeSent ? 'Update Password' : 'Send Reset Code'),
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
 }
